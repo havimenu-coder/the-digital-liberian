@@ -18,7 +18,7 @@ import {
 export const initialSiteSettings: SiteSettings = {
   site_name: "The Digital Librarian",
   site_tagline: "Digital Solutions · Learning · Research · Libraries · AI · Media",
-  logo_url: "/images/brand/didigital-librarian-logo.png",
+  logo_url: "/images/brand/the-digital-librarian-logo.png",
   logo_alt_text: "The Digital Librarian (TheDL) Logo",
   favicon_url: "/icons/favicon-32.png",
   primary_color: "#FFFFFF",

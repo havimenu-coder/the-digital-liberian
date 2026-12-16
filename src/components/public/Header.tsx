@@ -50,7 +50,7 @@ export const Header: React.FC = () => {
           <Link to="/" className="flex items-center group">
             <div className="h-12 sm:h-16 flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-105">
               <img
-                src="/images/brand/didigital-librarian-logo.png"
+                src="/images/brand/the-digital-librarian-logo.png"
                 alt="The Digital Librarian Logo"
                 width={666}
                 height={240}

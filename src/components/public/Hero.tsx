@@ -24,22 +24,30 @@ export const Hero: React.FC = () => {
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
           
-          {/* Left Column: Sylvester Portrait (original folding-arms photograph) */}
+          {/* Left Column: Sylvester Portrait (owner-supplied photo, transparent background) */}
           <div className="lg:col-span-5 relative flex justify-center order-2 lg:order-1">
-            <div className="relative z-10 w-full max-w-[320px] sm:max-w-[360px] lg:max-w-[400px]">
+            <div className="relative z-10 w-full max-w-[340px] sm:max-w-[380px] lg:max-w-[440px]">
 
-              {/* Soft ambient glow behind the photo – nothing overlaps the portrait itself */}
-              <div className="absolute -inset-6 bg-gradient-to-tr from-white/30 via-brand-dark/20 to-transparent rounded-[2rem] blur-3xl pointer-events-none" aria-hidden="true" />
+              {/* Soft ambient glow behind the cut-out – nothing overlaps the portrait itself */}
+              <div className="absolute inset-x-4 top-8 bottom-4 bg-gradient-to-tr from-white/35 via-brand-dark/20 to-transparent rounded-full blur-3xl pointer-events-none" aria-hidden="true" />
 
-              <div className="relative aspect-[4/5] overflow-hidden rounded-2xl border-4 border-white/80 bg-brand-dark/10 shadow-[0_20px_40px_-12px_rgba(0,0,63,0.55)]">
+              <picture>
+                <source srcSet="/images/sylvester-ebhonu-portrait-cutout.webp" type="image/webp" />
                 <img
-                  src="/images/sylvester-ebhonu-folding-arms.jpg"
+                  src="/images/sylvester-ebhonu-portrait-cutout.png"
                   alt="Sylvester I. Ebhonu - The Digital Librarian"
-                  width={960}
-                  height={1200}
-                  className="w-full h-full object-cover object-top"
+                  width={1080}
+                  height={1350}
+                  className="relative w-full h-auto drop-shadow-[0_18px_30px_rgba(0,0,63,0.35)]"
+                  // Fade the photo's straight crops (bottom and left edges) so the portrait blends into the hero.
+                  style={{
+                    WebkitMaskImage: 'linear-gradient(to bottom, #000 84%, transparent 100%), linear-gradient(to right, transparent 0%, #000 9%)',
+                    WebkitMaskComposite: 'source-in',
+                    maskImage: 'linear-gradient(to bottom, #000 84%, transparent 100%), linear-gradient(to right, transparent 0%, #000 9%)',
+                    maskComposite: 'intersect'
+                  }}
                 />
-              </div>
+              </picture>
 
             </div>
           </div>

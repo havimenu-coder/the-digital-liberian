@@ -17,18 +17,7 @@ export const OurWorkAndReach: React.FC = () => {
     <section className="py-16 sm:py-20 bg-white">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         
-        {/* Section Header */}
-        <div className="max-w-3xl mb-12">
-          <span className="text-xs uppercase tracking-widest text-brand-blue font-bold">
-            OUR WORK & REACH
-          </span>
-          <h2 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-normal text-brand-dark tracking-tight leading-tight mt-1.5">
-            Built Through People, Partnerships and Practice.
-          </h2>
-          <p className="mt-3 text-base sm:text-lg text-slate-600 font-normal leading-relaxed">
-            TheDL's work has reached individuals, professionals, researchers, libraries, educational institutions and organisations through training, research, professional programmes, digital initiatives, speaking engagements and collaborations.
-          </p>
-        </div>
+        {/* "Our Work & Reach" heading block removed from the homepage at the owner's request. */}
 
         {/* Highlight Reach Banner with 15,000+ stat */}
         <div className="bg-brand-dark rounded-2xl p-8 sm:p-12 text-white border border-blue-900/60 shadow-xl mb-14 relative overflow-hidden">

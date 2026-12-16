@@ -27,7 +27,7 @@ export const Footer: React.FC = () => {
             <Link to="/" className="inline-flex items-center group">
               <div className="h-12 sm:h-16 flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-105">
                 <img
-                  src="/images/brand/didigital-librarian-logo-dark.png"
+                  src="/images/brand/the-digital-librarian-logo-dark.png"
                   alt="The Digital Librarian Logo"
                   width={666}
                   height={240}
