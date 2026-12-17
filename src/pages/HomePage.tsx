@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Hero } from '../components/public/Hero';
 import { QuickExplore } from '../components/public/QuickExplore';
-import { AboutTeaser } from '../components/public/AboutTeaser';
 import { WhatWeDo } from '../components/public/WhatWeDo';
 import { UpskillingSection } from '../components/public/UpskillingSection';
 import { BlogTeaserSection } from '../components/public/BlogTeaserSection';
@@ -36,10 +35,7 @@ export const HomePage: React.FC = () => {
       {/* 2. QUICK EXPLORE */}
       <QuickExplore />
 
-      {/* 3. ABOUT THE DIGITAL LIBRARIAN */}
-      <AboutTeaser />
-
-      {/* 4. WHAT WE DO */}
+      {/* 3. WHAT WE DO ("About The Digital Librarian" teaser removed from the homepage) */}
       <WhatWeDo />
 
       {/* 5. UPSKILLING LIBRARY */}
