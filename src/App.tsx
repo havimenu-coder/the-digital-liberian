@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useRef } from 'react';
-import { Routes, Route, useLocation, useNavigationType } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation, useNavigationType } from 'react-router-dom';
 import { Header } from './components/public/Header';
 import { Footer } from './components/public/Footer';
 
@@ -19,6 +19,7 @@ import { UpskillConnectVillagePage } from './pages/UpskillConnectVillagePage';
 import { EventsPage } from './pages/EventsPage';
 import { EventDetailPage } from './pages/EventDetailPage';
 import { ContactPage } from './pages/ContactPage';
+import { LamResourcesPage } from './pages/LamResourcesPage';
 import { DynamicCustomPage } from './pages/DynamicCustomPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 
@@ -137,7 +138,14 @@ export const App: React.FC = () => {
       <Route path="/events/:slug" element={<PublicLayout><EventDetailPage /></PublicLayout>} />
       
       <Route path="/contact" element={<PublicLayout><ContactPage /></PublicLayout>} />
-      
+
+      {/* Library Automation Masterclass resources (restored from the old site's /lam-resources/) */}
+      <Route path="/lam-resources" element={<PublicLayout><LamResourcesPage /></PublicLayout>} />
+      {/* Old programme pages -> LAM resources (owner-approved). /lam was the 2024 masterclass page; /lame the earlier
+          L.A.M.E. workshop it built on. Vercel also redirects both server-side (vercel.json). */}
+      <Route path="/lam" element={<Navigate to="/lam-resources/" replace />} />
+      <Route path="/lame" element={<Navigate to="/lam-resources/" replace />} />
+
       {/* Dynamic Custom Pages created via Admin Page Builder */}
       <Route path="/:slug" element={<PublicLayout><DynamicCustomPage /></PublicLayout>} />
       

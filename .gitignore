@@ -6,3 +6,8 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 *.log
+
+# LAM resources: recovered source files (private originals, incl. the unredacted
+# assignments PDF). Only the published copies under public/wp-content/ are committed.
+LAM_Resources_All_10_PDFs.zip
+LAM_Resources_All_10_PDFs/
