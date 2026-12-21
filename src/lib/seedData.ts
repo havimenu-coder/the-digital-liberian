@@ -1092,7 +1092,8 @@ export const initialNavigation: NavigationItem[] = [
       { id: "sub-up-1", label: "Resource Library & Books", url: "/upskilling-library", order: 1 },
       { id: "sub-up-2", label: "AI Productivity Tools Directory", url: "/upskilling-library#ai-tools", order: 2 },
       { id: "sub-up-3", label: "Courses & Masterclasses", url: "/upskilling-library#courses", order: 3 },
-      { id: "sub-up-4", label: "TheDL Blog", url: "/blog", order: 4 }
+      { id: "sub-up-4", label: "TheDL Blog", url: "/blog", order: 4 },
+      { id: "sub-up-5", label: "LAM Resources", url: "/lam-resources", order: 5 }
     ]
   },
   {
