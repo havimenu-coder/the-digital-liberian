@@ -109,6 +109,22 @@ describe('navigation editor', () => {
     expect(isUuid(rows[1].id)).toBe(true);
   });
 
+  it('writes only new or edited items, so untouched menu items are not modified', async () => {
+    const a = '33333333-3333-4333-8333-333333333333', b = '44444444-4444-4444-8444-444444444444';
+    const saved = (id: string, label: string, order: number) =>
+      ({ id, label, url: '/' + label.toLowerCase(), display_order: order, open_in_new_tab: false, children: [] });
+    db.rows.navigation_items = [saved(a, 'Home', 1), saved(b, 'Blog', 2)];
+
+    await dataStore.updateNavigation([nav(a, 'Home', 1), nav(b, 'Blog', 2)]);
+    expect(writes()).toEqual([]); // nothing changed, nothing written
+
+    await dataStore.updateNavigation([nav(a, 'Home', 1), nav(b, 'Blog', 2), nav('new', 'Test', 3)]);
+    const rows = writes()[0].payload as any[];
+    expect(writes().map(w => w.op)).toEqual(['upsert(onConflict=id)']);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ label: 'Test', display_order: 3 });
+  });
+
   it('keeps the existing menu if saving fails (no delete is attempted)', async () => {
     db.rows.navigation_items = [{ id: UUID }];
     db.nextError = { message: 'network down' };

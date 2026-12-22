@@ -407,8 +407,13 @@ export const dataStore = {
    */
   updateNavigation: async (items: NavigationItem[]): Promise<void> => {
     if (isSupabaseConfigured && supabase) {
-      const { data: existing, error: readError } = await supabase.from('navigation_items').select('id');
+      const { data: existing, error: readError } = await supabase
+        .from('navigation_items')
+        .select('id, label, url, display_order, open_in_new_tab, children');
       if (readError) throw dbFailure('load', 'navigation_items', readError);
+      const sameAsSaved = new Map<string, string>(
+        (existing ?? []).map((r: any) => [r.id, JSON.stringify([r.label, r.url, r.display_order, Boolean(r.open_in_new_tab), r.children ?? []])])
+      );
 
       const rows = items.map((item, index) => ({
         id: isUuid(item.id) ? item.id : newId(),
@@ -418,8 +423,11 @@ export const dataStore = {
         open_in_new_tab: Boolean(item.open_in_new_tab),
         children: item.children ?? []
       }));
-      if (rows.length) {
-        const { error } = await supabase.from('navigation_items').upsert(rows, { onConflict: 'id' });
+      // Only new or edited items are written, so untouched menu items keep their timestamps.
+      const changed = rows.filter(r =>
+        sameAsSaved.get(r.id) !== JSON.stringify([r.label, r.url, r.display_order, r.open_in_new_tab, r.children]));
+      if (changed.length) {
+        const { error } = await supabase.from('navigation_items').upsert(changed, { onConflict: 'id' });
         if (error) throw dbFailure('save', 'navigation_items', error);
       }
       const keep = new Set(rows.map(r => r.id));
