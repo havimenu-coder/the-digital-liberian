@@ -449,7 +449,9 @@ export const dataStore = {
         id: isUuid(item.id) ? item.id : newId(),
         label: item.label,
         url: item.url,
-        display_order: item.order ?? index + 1,
+        // The list order is the menu order: numbering by position keeps 1..n with no gaps,
+        // so removing an item never leaves the remaining items renumbered.
+        display_order: index + 1,
         open_in_new_tab: Boolean(item.open_in_new_tab),
         children: item.children ?? []
       }));

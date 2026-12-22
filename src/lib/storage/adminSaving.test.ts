@@ -156,6 +156,15 @@ describe('navigation editor', () => {
     await expect(dataStore.getNavigationForAdmin()).rejects.toThrow(/Failed to load navigation_items/);
   });
 
+  it('numbers items by position, so adding, moving up and removing a test link restores the original rows', async () => {
+    const ids = ['a1', 'a2', 'a3'].map((_, i) => `5555555${i}-5555-4555-8555-555555555555`);
+    const saved = ids.map((id, i) => ({ id, label: `L${i + 1}`, url: `/l${i + 1}`, display_order: i + 1, open_in_new_tab: false, children: [] }));
+    db.rows.navigation_items = saved;
+    // the editor renumbered the items to 2..4 after the test link was moved to the top and removed
+    await dataStore.updateNavigation(saved.map((r, i) => nav(r.id, r.label, i + 2)));
+    expect(writes()).toEqual([]); // positions 1..3 equal the stored rows: nothing to write
+  });
+
   it('keeps the existing menu if saving fails (no delete is attempted)', async () => {
     db.rows.navigation_items = [{ id: UUID }];
     db.nextError = { message: 'network down' };
