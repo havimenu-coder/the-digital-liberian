@@ -36,7 +36,7 @@ import {
   initialMediaItems
 } from '../seedData';
 
-import { supabase, isSupabaseConfigured } from '../supabase';
+import { supabase, isSupabaseConfigured, supabaseUrl } from '../supabase';
 import { sanitizeHtml, looksLikeHtml } from '../sanitizeHtml';
 
 // Save-time sanitization (defence in depth; rendering also sanitizes via <SafeHtml>).
@@ -104,6 +104,42 @@ function saveLocal<T>(key: string, value: T): void {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+/** True for a database-style UUID (the only id format Supabase rows use). */
+export const isUuid = (value: unknown): value is string => typeof value === 'string' && UUID_PATTERN.test(value);
+/** New database id for an item created in the admin dashboard or by an import. */
+export const newId = (): string => crypto.randomUUID();
+
+const TABLE_LABELS: Record<string, string> = {
+  blog_posts: 'article', pages: 'page', services: 'service', resources: 'resource', events: 'event',
+  initiatives: 'initiative', navigation_items: 'menu item', ai_tools: 'AI tool', team_members: 'team member',
+  testimonials: 'testimonial', partners: 'partner', honorees: 'honoree', media_items: 'media item',
+  form_submissions: 'submission', event_galleries: 'gallery', site_settings: 'site settings', homepage_data: 'homepage'
+};
+
+interface DbError { message: string; code?: string; details?: string | null }
+
+/** Turns a Supabase/PostgREST error into a message an editor can act on. */
+export function describeDbError(table: string, error: DbError): string {
+  const label = TABLE_LABELS[table] ?? table;
+  if (error.code === '23505') {
+    // Column from the details ("Key (slug)=(...)"), else from the constraint name ("blog_posts_slug_key").
+    const constraint = /constraint "([^"]+)"/.exec(error.message)?.[1] ?? '';
+    const field = /\((\w+)\)=/.exec(error.details ?? '')?.[1]
+      ?? (constraint.startsWith(`${table}_`) ? constraint.slice(table.length + 1).replace(/_(key|unique|idx)$/, '') : undefined);
+    if (field === 'slug') return `another ${label} already uses this web address (slug). Choose a different slug.`;
+    if (field === 'wp_post_id' || field === 'wp_page_id') return `this WordPress item has already been imported.`;
+    return `another ${label} already has the same ${field ? field.replace(/_/g, ' ') : 'value'}.`;
+  }
+  if (error.code === '42501' || /row-level security|permission denied/i.test(error.message)) {
+    return `your account is not allowed to change ${label}s. Sign out and sign in again as an administrator.`;
+  }
+  if (error.code === '23502') return `a required field is empty (${/column "(\w+)"/.exec(error.message)?.[1] ?? 'unknown'}).`;
+  if (error.code === '22P02' || error.code === '22007' || error.code === '22008') return `a field has an invalid value (${error.message}).`;
+  return error.message;
+}
+const dbFailure = (action: string, table: string, error: DbError) =>
+  new Error(`Failed to ${action} ${table}: ${describeDbError(table, error)}`);
+
 // ---------------------------------------------------------------------------
 // Read fallback: when Supabase cannot serve a PUBLIC read (missing table,
 // network error, ...), show the built-in website content instead of failing.
@@ -155,27 +191,126 @@ async function runQuery<D>(query: () => PromiseLike<{ data: D; error: { message:
   }
 }
 
+/**
+ * Creates or updates one row, matched by its id. Matching by id (not slug) is what
+ * lets editors rename a slug: the row is updated in place instead of colliding with
+ * itself. Items without a database id (new items, legacy local ids) get a new UUID.
+ */
 async function saveRow<T extends { id?: string }>(
   table: string,
   key: string,
   fallback: T[],
-  row: T,
-  conflictColumn = 'id'
+  row: T
 ): Promise<void> {
   if (isSupabaseConfigured && supabase) {
     const record = { ...row } as Record<string, unknown>;
-    if (typeof record.id === 'string' && !UUID_PATTERN.test(record.id)) delete record.id;
-    const { error } = await supabase.from(table).upsert(record, { onConflict: conflictColumn });
-    if (error) throw new Error(`Failed to save ${table}: ${error.message}`);
+    if (!isUuid(record.id)) record.id = newId();
+    const { error } = await supabase.from(table).upsert(record, { onConflict: 'id' });
+    if (error) throw dbFailure('save', table, error);
     window.dispatchEvent(new CustomEvent('thedl_storage_update', { detail: { key } }));
     return;
   }
 
-  const list = loadLocal<T[]>(key, fallback);
+  const list = [...loadLocal<T[]>(key, fallback)]; // copy: never mutate the built-in defaults
   const index = list.findIndex(item => item.id === row.id);
   if (index >= 0) list[index] = row;
   else list.push(row);
   saveLocal(key, list);
+}
+
+export interface ImportFailure { title: string; error: string }
+export interface ImportResult { added: number; updated: number; skipped: number; failed: ImportFailure[] }
+export type ImportProgress = (done: number, total: number, title: string) => void;
+
+interface ImportableRow { id: string; title: string; slug: string; original_link?: string }
+
+/**
+ * Imports items (WordPress posts/pages) without ever re-saving the whole table:
+ *  - an item matching an existing row (same WordPress id, original link or slug) is
+ *    skipped, or - when overwrite is on - updated in place, keeping that row's id;
+ *  - everything else is inserted as a new row with a new id;
+ *  - duplicates inside the same import file are only imported once;
+ *  - each item that fails is reported (title + reason); the rest still import.
+ */
+async function importItems<T extends ImportableRow>(
+  table: 'blog_posts' | 'pages',
+  key: string,
+  items: T[],
+  overwrite: boolean,
+  wpIdOf: (item: T) => string | number | undefined,
+  onProgress?: ImportProgress,
+  localDefaults: T[] = []
+): Promise<ImportResult> {
+  // STRICT: in Supabase mode a failed read throws (built-in content is never treated as the
+  // table's contents). localDefaults only applies to local mode with nothing saved yet, so
+  // the built-in articles are kept alongside the imported ones.
+  const existing = await getRows<T>(table, key, localDefaults, STRICT);
+  const result: ImportResult = { added: 0, updated: 0, skipped: 0, failed: [] };
+  const norm = (v: unknown) => (v === undefined || v === null || v === '' ? null : String(v).trim().toLowerCase());
+  const seenInFile = new Set<string>();
+  const toInsert: T[] = [];
+  const toUpdate: { id: string; item: T }[] = [];
+
+  for (const item of items) {
+    const wpId = norm(wpIdOf(item));
+    const fileKey = wpId ? `wp:${wpId}` : `slug:${norm(item.slug)}`;
+    if (seenInFile.has(fileKey)) { result.skipped++; continue; }
+    seenInFile.add(fileKey);
+
+    const match = existing.find(row =>
+      (wpId && norm(wpIdOf(row)) === wpId) ||
+      (norm(item.original_link) && norm(row.original_link) === norm(item.original_link)) ||
+      (norm(item.slug) && norm(row.slug) === norm(item.slug))
+    );
+    if (match) {
+      if (overwrite) toUpdate.push({ id: match.id, item });
+      else result.skipped++;
+    } else {
+      toInsert.push({ ...item, id: newId() });
+    }
+  }
+
+  const total = toInsert.length + toUpdate.length;
+  let done = 0;
+  const tick = (title: string) => onProgress?.(++done, total, title);
+
+  if (isSupabaseConfigured && supabase) {
+    const client = supabase;
+    for (const { id, item } of toUpdate) {
+      const { id: _ignored, ...fields } = item as Record<string, unknown>;
+      const { error } = await client.from(table).update(fields).eq('id', id);
+      if (error) result.failed.push({ title: item.title, error: describeDbError(table, error) });
+      else result.updated++;
+      tick(item.title);
+    }
+    // Insert in small batches; if a batch fails, retry its items one by one so a single
+    // bad item is reported instead of failing the whole import.
+    for (let i = 0; i < toInsert.length; i += 20) {
+      const chunk = toInsert.slice(i, i + 20);
+      const { error } = await client.from(table).insert(chunk);
+      if (!error) { result.added += chunk.length; chunk.forEach(c => tick(c.title)); continue; }
+      for (const row of chunk) {
+        const { error: rowError } = await client.from(table).insert(row);
+        if (rowError) result.failed.push({ title: row.title, error: describeDbError(table, rowError) });
+        else result.added++;
+        tick(row.title);
+      }
+    }
+    if (result.added || result.updated) {
+      window.dispatchEvent(new CustomEvent('thedl_storage_update', { detail: { key } }));
+    }
+    return result;
+  }
+
+  const list = [...loadLocal<T[]>(key, localDefaults)]; // copy: never mutate the built-in defaults
+  for (const { id, item } of toUpdate) {
+    const i = list.findIndex(r => r.id === id);
+    if (i >= 0) list[i] = { ...list[i], ...item, id };
+    result.updated++; tick(item.title);
+  }
+  for (const row of toInsert) { list.unshift(row); result.added++; tick(row.title); }
+  saveLocal(key, list);
+  return result;
 }
 
 async function deleteRow<T extends { id?: string }>(
@@ -185,13 +320,27 @@ async function deleteRow<T extends { id?: string }>(
   id: string
 ): Promise<void> {
   if (isSupabaseConfigured && supabase) {
-    if (!UUID_PATTERN.test(id)) return;
+    if (!isUuid(id)) throw new Error(`Failed to delete ${table} record: it has no database id (it may not have been saved yet).`);
     const { error } = await supabase.from(table).delete().eq('id', id);
-    if (error) throw new Error(`Failed to delete ${table} record: ${error.message}`);
+    if (error) throw dbFailure('delete', table, error);
     window.dispatchEvent(new CustomEvent('thedl_storage_update', { detail: { key } }));
     return;
   }
   saveLocal(key, loadLocal<T[]>(key, fallback).filter(item => item.id !== id));
+}
+
+/** Object path inside this project's public 'media' bucket, or null for any other URL. */
+export function mediaBucketPath(url: string | undefined | null): string | null {
+  const base = supabaseUrl;
+  const prefix = `${base}/storage/v1/object/public/media/`;
+  if (!base || !url || !url.startsWith(prefix)) return null;
+  const path = url.slice(prefix.length).split(/[?#]/)[0];
+  try {
+    const decoded = decodeURIComponent(path);
+    return decoded && !decoded.includes('..') ? decoded : null;
+  } catch {
+    return null;
+  }
 }
 
 export const dataStore = {
@@ -268,19 +417,56 @@ export const dataStore = {
     return loadLocal<NavigationItem[]>(STORAGE_KEYS.NAVIGATION, initialNavigation);
   },
 
+  /**
+   * STRICT (admin menu editor): a failed read throws instead of showing the built-in
+   * menu, because saving that fallback would replace the real menu items.
+   */
+  getNavigationForAdmin: async (): Promise<NavigationItem[]> => {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase.from('navigation_items').select('*').order('display_order', { ascending: true });
+      if (error) throw dbFailure('load', 'navigation_items', error);
+      return (data ?? []).map((item: any) => ({ ...item, order: item.display_order })) as NavigationItem[];
+    }
+    return loadLocal<NavigationItem[]>(STORAGE_KEYS.NAVIGATION, initialNavigation);
+  },
+
+  /**
+   * Saves the whole menu without ever emptying it first: items are created/updated
+   * by id, then only the items the editor removed are deleted. If any step fails the
+   * previous menu items are still in place (never a blank menu).
+   */
   updateNavigation: async (items: NavigationItem[]): Promise<void> => {
     if (isSupabaseConfigured && supabase) {
-      const { error: deleteError } = await supabase.from('navigation_items').delete().neq('id', '');
-      if (deleteError) throw new Error(`Failed to replace navigation: ${deleteError.message}`);
-      if (items.length) {
-        const rows = items.map((item, index) => {
-          const { order, ...rest } = item;
-          const row = { ...rest, display_order: order ?? index + 1 } as Record<string, unknown>;
-          if (typeof row.id === 'string' && !UUID_PATTERN.test(row.id)) delete row.id;
-          return row;
-        });
-        const { error } = await supabase.from('navigation_items').insert(rows);
-        if (error) throw new Error(`Failed to save navigation: ${error.message}`);
+      const { data: existing, error: readError } = await supabase
+        .from('navigation_items')
+        .select('id, label, url, display_order, open_in_new_tab, children');
+      if (readError) throw dbFailure('load', 'navigation_items', readError);
+      const sameAsSaved = new Map<string, string>(
+        (existing ?? []).map((r: any) => [r.id, JSON.stringify([r.label, r.url, r.display_order, Boolean(r.open_in_new_tab), r.children ?? []])])
+      );
+
+      const rows = items.map((item, index) => ({
+        id: isUuid(item.id) ? item.id : newId(),
+        label: item.label,
+        url: item.url,
+        // The list order is the menu order: numbering by position keeps 1..n with no gaps,
+        // so removing an item never leaves the remaining items renumbered.
+        display_order: index + 1,
+        open_in_new_tab: Boolean(item.open_in_new_tab),
+        children: item.children ?? []
+      }));
+      // Only new or edited items are written, so untouched menu items keep their timestamps.
+      const changed = rows.filter(r =>
+        sameAsSaved.get(r.id) !== JSON.stringify([r.label, r.url, r.display_order, r.open_in_new_tab, r.children]));
+      if (changed.length) {
+        const { error } = await supabase.from('navigation_items').upsert(changed, { onConflict: 'id' });
+        if (error) throw dbFailure('save', 'navigation_items', error);
+      }
+      const keep = new Set(rows.map(r => r.id));
+      const removed = (existing ?? []).map((r: { id: string }) => r.id).filter(id => !keep.has(id));
+      if (removed.length) {
+        const { error } = await supabase.from('navigation_items').delete().in('id', removed);
+        if (error) throw dbFailure('remove items from', 'navigation_items', error);
       }
       window.dispatchEvent(new CustomEvent('thedl_storage_update', { detail: { key: STORAGE_KEYS.NAVIGATION } }));
       return;
@@ -308,7 +494,7 @@ export const dataStore = {
   },
 
   saveService: async (service: Service): Promise<void> => {
-    await saveRow('services', STORAGE_KEYS.SERVICES, initialServices, service, 'slug');
+    await saveRow('services', STORAGE_KEYS.SERVICES, initialServices, service);
   },
 
   deleteService: async (id: string): Promise<void> => {
@@ -321,7 +507,7 @@ export const dataStore = {
   },
 
   saveResource: async (resource: Resource): Promise<void> => {
-    await saveRow('resources', STORAGE_KEYS.RESOURCES, initialResources, resource, 'slug');
+    await saveRow('resources', STORAGE_KEYS.RESOURCES, initialResources, resource);
   },
 
   deleteResource: async (id: string): Promise<void> => {
@@ -346,8 +532,13 @@ export const dataStore = {
     return getRows<BlogPost>('blog_posts', STORAGE_KEYS.BLOG, initialBlogPosts);
   },
 
+  /** STRICT (admin importer): duplicate checks must not run against built-in content after a failed read. */
+  getBlogPostsForImport: async (): Promise<BlogPost[]> => {
+    return getRows<BlogPost>('blog_posts', STORAGE_KEYS.BLOG, initialBlogPosts, STRICT);
+  },
+
   saveBlogPost: async (post: BlogPost): Promise<void> => {
-    await saveRow('blog_posts', STORAGE_KEYS.BLOG, initialBlogPosts, sanitizeBlogPost(post), 'slug');
+    await saveRow('blog_posts', STORAGE_KEYS.BLOG, initialBlogPosts, sanitizeBlogPost(post));
   },
 
   deleteBlogPost: async (id: string): Promise<void> => {
@@ -356,47 +547,10 @@ export const dataStore = {
 
   saveBlogPostsBatch: async (
     newPosts: BlogPost[],
-    overwriteDuplicates: boolean = false
-  ): Promise<{ added: number; updated: number; skipped: number }> => {
-    // STRICT: an import must never treat built-in content as database content.
-    const list = await getRows<BlogPost>('blog_posts', STORAGE_KEYS.BLOG, initialBlogPosts, STRICT);
-    let added = 0;
-    let updated = 0;
-    let skipped = 0;
-
-    for (const post of newPosts.map(sanitizeBlogPost)) {
-      const existingIndex = list.findIndex(p =>
-        (post.wp_post_id && p.wp_post_id && String(p.wp_post_id) === String(post.wp_post_id)) ||
-        (post.slug && p.slug.toLowerCase() === post.slug.toLowerCase()) ||
-        (post.original_link && p.original_link && p.original_link === post.original_link)
-      );
-
-      if (existingIndex >= 0) {
-        if (overwriteDuplicates) {
-          list[existingIndex] = { ...list[existingIndex], ...post, id: list[existingIndex].id };
-          updated++;
-        } else {
-          skipped++;
-        }
-      } else {
-        list.unshift(post);
-        added++;
-      }
-    }
-
-    if (isSupabaseConfigured && supabase) {
-      const rows = list.map(post => {
-        const row = { ...post } as Record<string, unknown>;
-        if (typeof row.id === 'string' && !UUID_PATTERN.test(row.id)) delete row.id;
-        return row;
-      });
-      const { error } = await supabase.from('blog_posts').upsert(rows, { onConflict: 'slug' });
-      if (error) throw new Error(`Failed to import blog posts: ${error.message}`);
-      window.dispatchEvent(new CustomEvent('thedl_storage_update', { detail: { key: STORAGE_KEYS.BLOG } }));
-    } else {
-      saveLocal(STORAGE_KEYS.BLOG, list);
-    }
-    return { added, updated, skipped };
+    overwriteDuplicates: boolean = false,
+    onProgress?: ImportProgress
+  ): Promise<ImportResult> => {
+    return importItems('blog_posts', STORAGE_KEYS.BLOG, newPosts.map(sanitizeBlogPost), overwriteDuplicates, p => p.wp_post_id, onProgress, initialBlogPosts);
   },
 
   // 8. Events
@@ -405,7 +559,7 @@ export const dataStore = {
   },
 
   saveEvent: async (event: Event): Promise<void> => {
-    await saveRow('events', STORAGE_KEYS.EVENTS, initialEvents, event, 'slug');
+    await saveRow('events', STORAGE_KEYS.EVENTS, initialEvents, event);
   },
 
   deleteEvent: async (id: string): Promise<void> => {
@@ -490,7 +644,7 @@ export const dataStore = {
   },
 
   saveInitiative: async (initiative: Initiative): Promise<void> => {
-    await saveRow('initiatives', STORAGE_KEYS.INITIATIVES, initialInitiatives, initiative, 'slug');
+    await saveRow('initiatives', STORAGE_KEYS.INITIATIVES, initialInitiatives, initiative);
   },
 
   deleteInitiative: async (id: string): Promise<void> => {
@@ -563,6 +717,11 @@ export const dataStore = {
     return getRows<Page>('pages', STORAGE_KEYS.PAGES, []);
   },
 
+  /** STRICT (admin importer). */
+  getPagesForImport: async (): Promise<Page[]> => {
+    return getRows<Page>('pages', STORAGE_KEYS.PAGES, [], STRICT);
+  },
+
   getPageBySlug: async (slug: string): Promise<Page | undefined> => {
     const pages = await getRows<Page>('pages', STORAGE_KEYS.PAGES, []);
     return pages.find(p => p.slug === slug);
@@ -574,7 +733,7 @@ export const dataStore = {
       ...sanitizePage(page),
       created_at: page.created_at || now,
       updated_at: now
-    }, 'slug');
+    });
   },
 
   deletePage: async (id: string): Promise<void> => {
@@ -583,48 +742,12 @@ export const dataStore = {
 
   savePagesBatch: async (
     newPages: Page[],
-    overwriteDuplicates: boolean = false
-  ): Promise<{ added: number; updated: number; skipped: number }> => {
-    // STRICT: an import must never treat a failed read as an empty table.
-    const list = await getRows<Page>('pages', STORAGE_KEYS.PAGES, [], STRICT);
-    let added = 0;
-    let updated = 0;
-    let skipped = 0;
-
-    for (const page of newPages.map(sanitizePage)) {
-      const existingIndex = list.findIndex(p =>
-        (page.wp_page_id && p.wp_page_id && String(p.wp_page_id) === String(page.wp_page_id)) ||
-        (page.slug && p.slug.toLowerCase() === page.slug.toLowerCase()) ||
-        (page.original_link && p.original_link && p.original_link === page.original_link) ||
-        (page.title && p.title.trim().toLowerCase() === page.title.trim().toLowerCase())
-      );
-
-      if (existingIndex >= 0) {
-        if (overwriteDuplicates) {
-          list[existingIndex] = { ...list[existingIndex], ...page, id: list[existingIndex].id, updated_at: new Date().toISOString() };
-          updated++;
-        } else {
-          skipped++;
-        }
-      } else {
-        list.unshift({ ...page, created_at: page.created_at || new Date().toISOString(), updated_at: new Date().toISOString() });
-        added++;
-      }
-    }
-
-    if (isSupabaseConfigured && supabase) {
-      const rows = list.map(page => {
-        const row = { ...page } as Record<string, unknown>;
-        if (typeof row.id === 'string' && !UUID_PATTERN.test(row.id)) delete row.id;
-        return row;
-      });
-      const { error } = await supabase.from('pages').upsert(rows, { onConflict: 'slug' });
-      if (error) throw new Error(`Failed to import pages: ${error.message}`);
-      window.dispatchEvent(new CustomEvent('thedl_storage_update', { detail: { key: STORAGE_KEYS.PAGES } }));
-    } else {
-      saveLocal(STORAGE_KEYS.PAGES, list);
-    }
-    return { added, updated, skipped };
+    overwriteDuplicates: boolean = false,
+    onProgress?: ImportProgress
+  ): Promise<ImportResult> => {
+    const now = new Date().toISOString();
+    const pages = newPages.map(p => ({ ...sanitizePage(p), created_at: p.created_at || now, updated_at: now }));
+    return importItems('pages', STORAGE_KEYS.PAGES, pages, overwriteDuplicates, p => p.wp_page_id, onProgress);
   },
 
   // 15. Form Submissions
@@ -635,14 +758,13 @@ export const dataStore = {
 
   saveSubmission: async (submission: Omit<FormSubmission, 'id' | 'created_at' | 'status'>): Promise<FormSubmission> => {
     if (isSupabaseConfigured && supabase) {
-      const { data, error } = await supabase
-        .from('form_submissions')
-        .insert({ ...submission, status: 'new' })
-        .select('*')
-        .single();
-      if (error) throw new Error(`Failed to submit form: ${error.message}`);
-      window.dispatchEvent(new CustomEvent('thedl_storage_update', { detail: { key: STORAGE_KEYS.SUBMISSIONS } }));
-      return data as FormSubmission;
+      // Visitors may INSERT submissions but must never READ them (RLS + grants), so the
+      // insert must not ask for the row back (.select()) - that would be refused and
+      // every public form would fail. The id is generated here instead.
+      const record = { id: newId(), ...submission, status: 'new' as const };
+      const { error } = await supabase.from('form_submissions').insert(record);
+      if (error) throw new Error(`Failed to submit form: ${describeDbError('form_submissions', error)}`);
+      return { ...record, created_at: new Date().toISOString() };
     }
 
     // Never pretend a submission was saved on the live site: without Supabase,
@@ -698,12 +820,26 @@ export const dataStore = {
       window.dispatchEvent(new CustomEvent('thedl_storage_update', { detail: { key: STORAGE_KEYS.MEDIA } }));
       return;
     }
-    const list = loadLocal<MediaItem[]>(STORAGE_KEYS.MEDIA, initialMediaItems);
+    const list = [...loadLocal<MediaItem[]>(STORAGE_KEYS.MEDIA, initialMediaItems)];
     list.unshift(item);
     saveLocal(STORAGE_KEYS.MEDIA, list);
   },
 
+  /**
+   * Deletes a Media Library entry and, when the file lives in this project's 'media'
+   * bucket, the stored file itself, so a deleted file stops being reachable at its
+   * public URL. If the file cannot be removed, the entry is kept and an error is shown.
+   */
   deleteMediaItem: async (id: string): Promise<void> => {
+    if (isSupabaseConfigured && supabase && isUuid(id)) {
+      const { data, error } = await supabase.from('media_items').select('file_url').eq('id', id).maybeSingle();
+      if (error) throw dbFailure('load', 'media_items', error);
+      const path = mediaBucketPath((data as { file_url?: string } | null)?.file_url);
+      if (path) {
+        const { error: removeError } = await supabase.storage.from('media').remove([path]);
+        if (removeError) throw new Error(`Failed to delete the stored file: ${removeError.message}`);
+      }
+    }
     await deleteRow('media_items', STORAGE_KEYS.MEDIA, initialMediaItems, id);
   }
 };

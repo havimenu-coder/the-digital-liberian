@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Edit, Trash2, Save, X, Calendar, Clock, MapPin, Eye } from 'lucide-react';
 import { dataStore } from '../lib/storage';
+import { adminSave } from './components/adminNotify';
 import { Event } from '../types';
 import { ImageUploadField } from './components/ImageUploadField';
 import { YouTubeInputField } from './components/YouTubeInputField';
@@ -20,7 +21,7 @@ export const AdminEvents: React.FC = () => {
 
   const handleCreateNew = () => {
     const newEv: Event = {
-      id: 'event-' + Date.now(),
+      id: crypto.randomUUID(),
       title: 'New Masterclass / Workshop Title',
       slug: 'new-event-' + Math.floor(Math.random() * 1000),
       tagline: 'Event subheadline or motto',
@@ -57,14 +58,14 @@ export const AdminEvents: React.FC = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingEvent) return;
-    await dataStore.saveEvent(editingEvent);
+    if (!(await adminSave(() => dataStore.saveEvent(editingEvent), 'Event saved'))) return;
     await loadEvents();
     setEditingEvent(null);
   };
 
   const handleDelete = async (id: string) => {
     if (confirm('Delete this event?')) {
-      await dataStore.deleteEvent(id);
+      if (!(await adminSave(() => dataStore.deleteEvent(id), 'Event deleted'))) return;
       await loadEvents();
     }
   };

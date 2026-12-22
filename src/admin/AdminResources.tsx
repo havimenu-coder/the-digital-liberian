@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Edit, Trash2, Save, X, BookOpen, Cpu, ExternalLink } from 'lucide-react';
 import { dataStore } from '../lib/storage';
+import { adminSave } from './components/adminNotify';
 import { Resource, AITool } from '../types';
 import { ImageUploadField } from './components/ImageUploadField';
 import { YouTubeInputField } from './components/YouTubeInputField';
@@ -31,7 +32,7 @@ export const AdminResources: React.FC = () => {
 
   const handleCreateResource = () => {
     const newRes: Resource = {
-      id: 'res-' + Date.now(),
+      id: crypto.randomUUID(),
       title: 'New Book or Course Title',
       slug: 'new-resource-' + Math.floor(Math.random() * 1000),
       category: 'books',
@@ -49,21 +50,21 @@ export const AdminResources: React.FC = () => {
   const handleSaveResource = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingResource) return;
-    await dataStore.saveResource(editingResource);
+    if (!(await adminSave(() => dataStore.saveResource(editingResource), 'Resource saved'))) return;
     await loadData();
     setEditingResource(null);
   };
 
   const handleDeleteResource = async (id: string) => {
     if (confirm('Delete this resource?')) {
-      await dataStore.deleteResource(id);
+      if (!(await adminSave(() => dataStore.deleteResource(id), 'Resource deleted'))) return;
       await loadData();
     }
   };
 
   const handleCreateTool = () => {
     const newT: AITool = {
-      id: 'tool-' + Date.now(),
+      id: crypto.randomUUID(),
       name: 'New AI Tool',
       category: 'academics',
       category_label: 'Academics & Research',
@@ -79,14 +80,14 @@ export const AdminResources: React.FC = () => {
   const handleSaveTool = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingTool) return;
-    await dataStore.saveAITool(editingTool);
+    if (!(await adminSave(() => dataStore.saveAITool(editingTool), 'AI tool saved'))) return;
     await loadData();
     setEditingTool(null);
   };
 
   const handleDeleteTool = async (id: string) => {
     if (confirm('Delete this tool from directory?')) {
-      await dataStore.deleteAITool(id);
+      if (!(await adminSave(() => dataStore.deleteAITool(id), 'AI tool deleted'))) return;
       await loadData();
     }
   };

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Edit, Trash2, Building, ExternalLink } from 'lucide-react';
 import { dataStore } from '../lib/storage';
+import { adminSave } from './components/adminNotify';
 import { Partner } from '../types';
 import { ImageUploadField } from './components/ImageUploadField';
 
@@ -19,7 +20,7 @@ export const AdminPartners: React.FC = () => {
 
   const handleCreateNew = () => {
     const newP: Partner = {
-      id: 'part-' + Date.now(),
+      id: crypto.randomUUID(),
       name: 'Institution / Partner Name',
       logo_url: '/images/partner-logo.png',
       website_url: 'https://example.com',
@@ -32,14 +33,14 @@ export const AdminPartners: React.FC = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing) return;
-    await dataStore.savePartner(editing);
+    if (!(await adminSave(() => dataStore.savePartner(editing), 'Partner saved'))) return;
     await loadPartners();
     setEditing(null);
   };
 
   const handleDelete = async (id: string) => {
     if (confirm('Delete this partner?')) {
-      await dataStore.deletePartner(id);
+      if (!(await adminSave(() => dataStore.deletePartner(id), 'Partner deleted'))) return;
       await loadPartners();
     }
   };

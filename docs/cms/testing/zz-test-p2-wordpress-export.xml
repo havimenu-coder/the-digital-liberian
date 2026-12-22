@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  Phase 2 TEST FILE - 3 test posts only (not the real WordPress export).
+  Every title starts with "ZZ TEST Phase 2" and every slug with "zz-test-p2-",
+  so the records are easy to find and delete after testing.
+  Images point at real files from the old WordPress site:
+   - home12_cube3.png is missing on thedigital-librarian.com -> recovered from slyvester.havischools.com
+     (used by two posts, so it must be copied only once)
+   - home12_figure1-640x480.png does not exist in that size -> the full-size original is used
+   - zz-test-p2-missing-image.png does not exist anywhere -> reported as "not recovered"
+-->
+<rss version="2.0"
+  xmlns:excerpt="http://wordpress.org/export/1.2/excerpt/"
+  xmlns:content="http://purl.org/rss/1.0/modules/content/"
+  xmlns:wfw="http://wellformedweb.org/CommentAPI/"
+  xmlns:dc="http://purl.org/dc/elements/1.1/"
+  xmlns:wp="http://wordpress.org/export/1.2/">
+<channel>
+  <title>The Digital Librarian (Phase 2 test file)</title>
+  <link>https://www.thedigital-librarian.com</link>
+  <wp:wxr_version>1.2</wp:wxr_version>
+  <wp:author>
+    <wp:author_id>1</wp:author_id>
+    <wp:author_login><![CDATA[sylvester]]></wp:author_login>
+    <wp:author_display_name><![CDATA[Sylvester I. Ebhonu]]></wp:author_display_name>
+  </wp:author>
+
+  <item>
+    <title><![CDATA[home12_cube3]]></title>
+    <wp:post_id>990001</wp:post_id>
+    <wp:post_type><![CDATA[attachment]]></wp:post_type>
+    <wp:attachment_url><![CDATA[https://www.thedigital-librarian.com/wp-content/uploads/2021/05/home12_cube3.png]]></wp:attachment_url>
+  </item>
+
+  <item>
+    <title><![CDATA[ZZ TEST Phase 2 – published WordPress post]]></title>
+    <link>https://www.thedigital-librarian.com/zz-test-p2-wp-published/</link>
+    <dc:creator><![CDATA[sylvester]]></dc:creator>
+    <content:encoded><![CDATA[<p>This is a <strong>Phase 2 test article</strong>. It will be deleted after testing.</p>
+<figure><img class="wp-image-990002" src="https://www.thedigital-librarian.com/wp-content/uploads/2021/05/home12_figure1-640x480.png" srcset="https://www.thedigital-librarian.com/wp-content/uploads/2021/05/home12_figure1-640x480.png 640w" sizes="(max-width: 640px) 100vw" alt="Test figure" /></figure>
+<p>Second paragraph.</p>]]></content:encoded>
+    <excerpt:encoded><![CDATA[Phase 2 test article (published in WordPress).]]></excerpt:encoded>
+    <wp:post_id>990010</wp:post_id>
+    <wp:post_date><![CDATA[2021-05-14 23:30:00]]></wp:post_date>
+    <wp:post_name><![CDATA[zz-test-p2-wp-published]]></wp:post_name>
+    <wp:status><![CDATA[publish]]></wp:status>
+    <wp:post_type><![CDATA[post]]></wp:post_type>
+    <category domain="category" nicename="zz-test-p2-category"><![CDATA[ZZ TEST Phase 2 Category]]></category>
+    <category domain="category" nicename="zz-test-p2-second"><![CDATA[ZZ TEST Phase 2 Second Category]]></category>
+    <category domain="post_tag" nicename="zz-test-p2-tag"><![CDATA[ZZ TEST Phase 2 Tag]]></category>
+    <wp:postmeta>
+      <wp:meta_key><![CDATA[_thumbnail_id]]></wp:meta_key>
+      <wp:meta_value><![CDATA[990001]]></wp:meta_value>
+    </wp:postmeta>
+  </item>
+
+  <item>
+    <title><![CDATA[ZZ TEST Phase 2 – draft WordPress post]]></title>
+    <link>https://www.thedigital-librarian.com/?p=990011</link>
+    <dc:creator><![CDATA[sylvester]]></dc:creator>
+    <content:encoded><![CDATA[<p>Phase 2 test draft with an image that no longer exists anywhere.</p>
+<p><img src="https://slyvester.havischools.com/wp-content/uploads/2021/05/zz-test-p2-missing-image.png" alt="Missing test image" /></p>]]></content:encoded>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <wp:post_id>990011</wp:post_id>
+    <wp:post_date><![CDATA[2021-06-01 08:00:00]]></wp:post_date>
+    <wp:post_name><![CDATA[zz-test-p2-wp-draft]]></wp:post_name>
+    <wp:status><![CDATA[draft]]></wp:status>
+    <wp:post_type><![CDATA[post]]></wp:post_type>
+    <category domain="category" nicename="zz-test-p2-category"><![CDATA[ZZ TEST Phase 2 Category]]></category>
+  </item>
+
+  <item>
+    <title><![CDATA[ZZ TEST Phase 2 – shared image post]]></title>
+    <link>https://www.thedigital-librarian.com/zz-test-p2-wp-shared-image/</link>
+    <dc:creator><![CDATA[sylvester]]></dc:creator>
+    <content:encoded><![CDATA[<p>Phase 2 test post reusing the same image.</p>
+<p><img src="https://slyvester.havischools.com/wp-content/uploads/2021/05/home12_cube3.png" alt="Shared test image" /></p>]]></content:encoded>
+    <excerpt:encoded><![CDATA[]]></excerpt:encoded>
+    <wp:post_id>990012</wp:post_id>
+    <wp:post_date><![CDATA[2021-06-02 08:00:00]]></wp:post_date>
+    <wp:post_name><![CDATA[zz-test-p2-wp-shared-image]]></wp:post_name>
+    <wp:status><![CDATA[publish]]></wp:status>
+    <wp:post_type><![CDATA[post]]></wp:post_type>
+    <category domain="category" nicename="zz-test-p2-category"><![CDATA[ZZ TEST Phase 2 Category]]></category>
+  </item>
+</channel>
+</rss>

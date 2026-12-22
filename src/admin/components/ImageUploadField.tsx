@@ -3,6 +3,11 @@ import { Upload, Image as ImageIcon, FolderOpen, X, Check, Loader2, Search } fro
 import { dataStore } from '../../lib/storage';
 import { MediaItem } from '../../types';
 import { supabase, isSupabaseConfigured } from '../../lib/supabase';
+import { notify } from './adminNotify';
+
+// Must match the 'media' bucket's allowed types (SVG is refused because it can carry scripts).
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/avif'];
+const MAX_IMAGE_BYTES = 50 * 1024 * 1024;
 
 interface ImageUploadFieldProps {
   label: string;
@@ -50,8 +55,14 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
     if (!files || files.length === 0) return;
 
     const file = files[0];
-    if (!file.type.startsWith('image/')) {
-      alert('Please select a valid image file (PNG, JPG, SVG, WebP, etc.)');
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      notify('error', 'Please choose a JPG, PNG, WebP, GIF or AVIF image. SVG files are not accepted for security reasons.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+    if (file.size > MAX_IMAGE_BYTES) {
+      notify('error', 'This image is larger than 50 MB. Please resize it and try again.');
+      if (fileInputRef.current) fileInputRef.current.value = '';
       return;
     }
 
@@ -74,8 +85,8 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
         finalUrl = publicUrlData.publicUrl;
       }
 
-      // 2. Fallback to Base64 data URL for instant zero-config preview and persistence
-      if (!finalUrl) {
+      // 2. Local (no Supabase) mode only: keep a data URL so the preview still works offline
+      if (!finalUrl && !(isSupabaseConfigured && supabase)) {
         finalUrl = await new Promise<string>((resolve, reject) => {
           const reader = new FileReader();
           reader.onload = () => resolve(reader.result as string);
@@ -86,7 +97,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
 
       // 3. Register in Media Library so it's accessible anywhere
       const newMedia: MediaItem = {
-        id: 'med-' + Date.now(),
+        id: crypto.randomUUID(),
         title: file.name.replace(/\.[^/.]+$/, ""),
         file_name: file.name,
         file_url: finalUrl,
@@ -98,9 +109,10 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
 
       // 4. Update the input value
       onChange(finalUrl);
+      notify('success', 'Image uploaded');
     } catch (err) {
       console.error('Error importing image', err);
-      alert('Failed to process image. Please try again.');
+      notify('error', err instanceof Error ? err.message : 'Failed to upload the image. Please try again.');
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -175,7 +187,7 @@ export const ImageUploadField: React.FC<ImageUploadFieldProps> = ({
               type="file"
               ref={fileInputRef}
               onChange={handleFileSelect}
-              accept="image/*"
+              accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
               className="hidden"
             />
 

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Save, Check, Settings, Shield, Globe } from 'lucide-react';
 import { dataStore } from '../lib/storage';
+import { adminSave } from './components/adminNotify';
 import { SiteSettings } from '../types';
 
 export const AdminSettings: React.FC = () => {
@@ -15,7 +16,7 @@ export const AdminSettings: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    await dataStore.updateSiteSettings(settings);
+    if (!(await adminSave(() => dataStore.updateSiteSettings(settings), 'Site settings saved'))) return;
     setIsSaved(true);
     setTimeout(() => setIsSaved(false), 3000);
   };

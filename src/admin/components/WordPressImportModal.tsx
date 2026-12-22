@@ -158,7 +158,7 @@ export const WordPressImportModal: React.FC<WordPressImportModalProps> = ({
 
         // Save as a brand new custom page in storage
         const newPage: Page = {
-          id: 'page-' + Date.now(),
+          id: crypto.randomUUID(),
           title: parsedItem.title,
           slug: parsedItem.slug || `page-${Date.now()}`,
           sections: parsedItem.sections,
@@ -189,7 +189,7 @@ export const WordPressImportModal: React.FC<WordPressImportModalProps> = ({
         }
 
         const newPost: BlogPost = {
-          id: 'post-' + Date.now(),
+          id: crypto.randomUUID(),
           title: parsedItem.title,
           slug: parsedItem.slug || `article-${Date.now()}`,
           excerpt: parsedItem.excerpt || 'Imported article from WordPress.',
