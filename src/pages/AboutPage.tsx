@@ -30,6 +30,14 @@ import {
   UserCheck
 } from 'lucide-react';
 
+
+/**
+ * Google Scholar profile of Sylvester Ebhonu. Left empty until the correct profile
+ * address is confirmed: the previous link (citations?user=SylvesterEbhonu) was not a
+ * valid Scholar profile ID. Links using it are hidden while it is empty.
+ */
+const GOOGLE_SCHOLAR_PROFILE_URL = '';
+
 export const AboutPage: React.FC = () => {
   return (
     <div className="bg-white min-h-screen">
@@ -547,15 +555,17 @@ export const AboutPage: React.FC = () => {
           {/* Academic Profiles Badges */}
           <div className="flex flex-wrap items-center gap-3 p-4 bg-slate-50 rounded-xl border border-slate-200 text-xs font-semibold">
             <span className="text-slate-500">Academic & Citation Profiles:</span>
-            <a 
-              href="https://scholar.google.com/citations?user=SylvesterEbhonu" 
-              target="_blank" 
-              rel="noopener noreferrer"
-              className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 hover:text-brand-blue hover:border-brand-blue flex items-center gap-1"
-            >
-              <span>Google Scholar</span>
-              <ExternalLink className="w-3 h-3" />
-            </a>
+            {GOOGLE_SCHOLAR_PROFILE_URL && (
+              <a 
+                href={GOOGLE_SCHOLAR_PROFILE_URL} 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 hover:text-brand-blue hover:border-brand-blue flex items-center gap-1"
+              >
+                <span>Google Scholar</span>
+                <ExternalLink className="w-3 h-3" />
+              </a>
+            )}
             <a 
               href="https://orcid.org" 
               target="_blank" 
@@ -869,18 +879,20 @@ export const AboutPage: React.FC = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             
-            <a href="https://scholar.google.com/citations?user=SylvesterEbhonu" target="_blank" rel="noopener noreferrer" className="p-4 rounded-xl border border-slate-200 hover:border-brand-blue bg-white flex items-center justify-between group transition-all">
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-lg bg-blue-50 text-brand-blue flex items-center justify-center">
-                  <GraduationCap className="w-4 h-4" />
+            {GOOGLE_SCHOLAR_PROFILE_URL && (
+              <a href={GOOGLE_SCHOLAR_PROFILE_URL} target="_blank" rel="noopener noreferrer" className="p-4 rounded-xl border border-slate-200 hover:border-brand-blue bg-white flex items-center justify-between group transition-all">
+                <div className="flex items-center gap-3">
+                  <div className="w-9 h-9 rounded-lg bg-blue-50 text-brand-blue flex items-center justify-center">
+                    <GraduationCap className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <h5 className="font-bold text-sm text-brand-dark group-hover:text-brand-blue">Google Scholar</h5>
+                    <span className="text-xs text-slate-500">Research & scholarly citations</span>
+                  </div>
                 </div>
-                <div>
-                  <h5 className="font-bold text-sm text-brand-dark group-hover:text-brand-blue">Google Scholar</h5>
-                  <span className="text-xs text-slate-500">Research & scholarly citations</span>
-                </div>
-              </div>
-              <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-brand-blue" />
-            </a>
+                <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-brand-blue" />
+              </a>
+            )}
 
             <a href="https://linkedin.com/in/sylvester-ebhonu" target="_blank" rel="noopener noreferrer" className="p-4 rounded-xl border border-slate-200 hover:border-brand-blue bg-white flex items-center justify-between group transition-all">
               <div className="flex items-center gap-3">
