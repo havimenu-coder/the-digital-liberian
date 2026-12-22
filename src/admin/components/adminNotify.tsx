@@ -40,7 +40,7 @@ export const AdminToaster: React.FC = () => {
       const n = (e as CustomEvent<AdminNotice>).detail;
       setNotices(list => [...list.slice(-3), n]);
       // Errors stay until dismissed; confirmations fade after a few seconds.
-      if (n.kind === 'success') setTimeout(() => setNotices(list => list.filter(x => x.id !== n.id)), 4000);
+      if (n.kind === 'success') setTimeout(() => setNotices(list => list.filter(x => x.id !== n.id)), 7000);
     };
     window.addEventListener(EVENT, onNotice);
     return () => window.removeEventListener(EVENT, onNotice);
@@ -48,7 +48,7 @@ export const AdminToaster: React.FC = () => {
 
   if (!notices.length) return null;
   return (
-    <div className="fixed bottom-4 right-4 z-[100] flex w-[min(26rem,calc(100vw-2rem))] flex-col gap-2" aria-live="polite">
+    <div className="fixed top-4 right-4 z-[100] flex w-[min(26rem,calc(100vw-2rem))] flex-col gap-2" aria-live="polite">
       {notices.map(n => (
         <div
           key={n.id}

@@ -101,6 +101,13 @@ describe('saving a single item (all admin screens)', () => {
       .toMatch(/not allowed to change articles\. Sign out and sign in again/);
   });
 
+  it('explains a duplicate slug when Supabase sends only the constraint name', () => {
+    expect(describeDbError('blog_posts', { code: '23505', message: 'duplicate key value violates unique constraint "blog_posts_slug_key"' }))
+      .toBe('another article already uses this web address (slug). Choose a different slug.');
+    expect(describeDbError('blog_posts', { code: '23505', message: 'duplicate key value violates unique constraint "blog_posts_wp_post_id_key"' }))
+      .toBe('this WordPress item has already been imported.');
+  });
+
   it('refuses to delete an item that has no database id, instead of silently doing nothing', async () => {
     await expect(dataStore.deleteBlogPost('post-123')).rejects.toThrow(/no database id/);
     await dataStore.deleteBlogPost(UUID);

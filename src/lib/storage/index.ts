@@ -122,10 +122,13 @@ interface DbError { message: string; code?: string; details?: string | null }
 export function describeDbError(table: string, error: DbError): string {
   const label = TABLE_LABELS[table] ?? table;
   if (error.code === '23505') {
-    const field = /\((\w+)\)=/.exec(error.details ?? '')?.[1] ?? /_(\w+)_key/.exec(error.message)?.[1];
+    // Column from the details ("Key (slug)=(...)"), else from the constraint name ("blog_posts_slug_key").
+    const constraint = /constraint "([^"]+)"/.exec(error.message)?.[1] ?? '';
+    const field = /\((\w+)\)=/.exec(error.details ?? '')?.[1]
+      ?? (constraint.startsWith(`${table}_`) ? constraint.slice(table.length + 1).replace(/_(key|unique|idx)$/, '') : undefined);
     if (field === 'slug') return `another ${label} already uses this web address (slug). Choose a different slug.`;
     if (field === 'wp_post_id' || field === 'wp_page_id') return `this WordPress item has already been imported.`;
-    return `another ${label} already has the same ${field ?? 'value'}.`;
+    return `another ${label} already has the same ${field ? field.replace(/_/g, ' ') : 'value'}.`;
   }
   if (error.code === '42501' || /row-level security|permission denied/i.test(error.message)) {
     return `your account is not allowed to change ${label}s. Sign out and sign in again as an administrator.`;

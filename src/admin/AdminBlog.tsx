@@ -33,7 +33,7 @@ export const AdminBlog: React.FC = () => {
         author_name: imported.author || 'Sylvester I. Ebhonu',
         author_role: 'Founder & Lead Consultant',
         author_avatar: '/images/sylvester-portrait.png',
-        published: true,
+        published: false, // imported articles start as drafts for review
         published_at: imported.date ? imported.date.split('T')[0] : new Date().toISOString().split('T')[0],
         reading_time: '4 min read'
       };
@@ -71,7 +71,7 @@ export const AdminBlog: React.FC = () => {
       author_name: 'Sylvester I. Ebhonu',
       author_role: 'Head of E-Services & Founder',
       author_avatar: '/images/sylvester-portrait.png',
-      published: true,
+      published: false, // new articles start as drafts; publish deliberately
       published_at: new Date().toISOString().split('T')[0],
       reading_time: '5 min read'
     };
