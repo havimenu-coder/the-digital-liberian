@@ -47,13 +47,16 @@ function importMediaDevApi(env: Record<string, string>): Plugin {
  * function. Local builds keep index.html, so `vite preview` works as before.
  */
 function vercelAppTemplate(): Plugin {
+  let outDir = 'dist';
   return {
     name: 'vercel-app-template',
     apply: 'build',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
     closeBundle() {
       if (!process.env.VERCEL) return;
-      const dist = path.resolve(process.cwd(), 'dist');
-      fs.renameSync(path.join(dist, 'index.html'), path.join(dist, '_app.html'));
+      fs.renameSync(path.join(outDir, 'index.html'), path.join(outDir, '_app.html'));
     },
   };
 }
