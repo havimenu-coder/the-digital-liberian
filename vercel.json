@@ -2,16 +2,41 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "functions": {
+    "api/page.ts": {
+      "includeFiles": "dist/_app.html"
+    }
+  },
   "redirects": [
-    { "source": "/lam", "destination": "/lam-resources/", "permanent": false },
-    { "source": "/lam/", "destination": "/lam-resources/", "permanent": false },
-    { "source": "/lame", "destination": "/lam-resources/", "permanent": false },
-    { "source": "/lame/", "destination": "/lam-resources/", "permanent": false }
+    {
+      "source": "/lam",
+      "destination": "/lam-resources/",
+      "permanent": false
+    },
+    {
+      "source": "/lam/",
+      "destination": "/lam-resources/",
+      "permanent": false
+    },
+    {
+      "source": "/lame",
+      "destination": "/lam-resources/",
+      "permanent": false
+    },
+    {
+      "source": "/lame/",
+      "destination": "/lam-resources/",
+      "permanent": false
+    }
   ],
   "rewrites": [
     {
-      "source": "/(.*)",
-      "destination": "/index.html"
+      "source": "/sitemap.xml",
+      "destination": "/api/sitemap"
+    },
+    {
+      "source": "/((?!api/).*)",
+      "destination": "/api/page?path=/$1"
     }
   ],
   "headers": [

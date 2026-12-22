@@ -24,7 +24,8 @@ import {
   ExternalLink,
   ChevronRight,
   Globe,
-  FileUp
+  FileUp,
+  CornerUpRight
 } from 'lucide-react';
 import { WordPressImportModal } from './components/WordPressImportModal';
 import { AdminToaster } from './components/adminNotify';
@@ -104,6 +105,7 @@ export const AdminLayout: React.FC = () => {
     { label: 'Partners & Logos', path: '/admin/partners', icon: Building },
     { label: 'Media Library', path: '/admin/media', icon: Image },
     { label: 'Forms & Submissions', path: '/admin/submissions', icon: Inbox },
+    { label: 'Redirects', path: '/admin/redirects', icon: CornerUpRight },
     { label: 'Site Settings & SEO', path: '/admin/settings', icon: Settings },
   ];
 

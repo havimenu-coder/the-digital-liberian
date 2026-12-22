@@ -17,6 +17,8 @@ export interface ParsedWxrPage {
   has_featured_image: boolean;
   word_count: number;
   sections: PageSection[];
+  seo_title?: string;
+  seo_description?: string;
   is_duplicate?: boolean;
   duplicate_reason?: string;
   matched_existing_id?: string;
@@ -53,6 +55,9 @@ export interface ParsedWxrPost {
   has_featured_image: boolean;
   word_count: number;
   reading_time: string;
+  /** Original SEO title/description (All in One SEO or Yoast), when the export has them. */
+  seo_title?: string;
+  seo_description?: string;
   is_duplicate?: boolean;
   duplicate_reason?: string;
   matched_existing_id?: string;
@@ -116,6 +121,10 @@ function decodeEntities(str: string): string {
 
 /** WordPress statuses that are never real content and are left out of imports. */
 const EXCLUDED_STATUSES = new Set(['trash', 'auto-draft', 'inherit']);
+
+/** Post meta keys holding the original SEO title / description (All in One SEO, Yoast). */
+const SEO_TITLE_KEYS = ['_aioseo_title', '_yoast_wpseo_title'];
+const SEO_DESCRIPTION_KEYS = ['_aioseo_description', '_yoast_wpseo_metadesc'];
 
 /** How imported items get their published/draft state. */
 export type ImportStatusMode = 'wordpress' | 'draft' | 'published';
@@ -369,6 +378,8 @@ export function parseWordPressWxr(
     // Postmeta inspection (thumbnails, elementor)
     let thumbnailId: string | null = null;
     let elementorDataStr: string | null = null;
+    let seoTitle = '';
+    let seoDescription = '';
 
     const postmetas = Array.from(item.querySelectorAll('wp\\:postmeta, postmeta'));
     postmetas.forEach(meta => {
@@ -379,6 +390,10 @@ export function parseWordPressWxr(
         thumbnailId = value;
       } else if (key === '_elementor_data') {
         elementorDataStr = value;
+      } else if (SEO_TITLE_KEYS.includes(key) && value && !seoTitle) {
+        seoTitle = decodeEntities(value);
+      } else if (SEO_DESCRIPTION_KEYS.includes(key) && value && !seoDescription) {
+        seoDescription = decodeEntities(value);
       }
     });
 
@@ -469,6 +484,8 @@ export function parseWordPressWxr(
       has_featured_image,
       word_count: words,
       reading_time: readingTime,
+      seo_title: seoTitle || undefined,
+      seo_description: seoDescription || undefined,
       is_duplicate,
       duplicate_reason,
       matched_existing_id
@@ -525,8 +542,8 @@ export function convertWxrPostToBlogPost(
     published: resolvePublished(parsed.status, statusMode),
     published_at: parsed.date,
     reading_time: parsed.reading_time,
-    seo_title: `${parsed.title} | The Digital Librarian`,
-    seo_description: parsed.excerpt,
+    seo_title: parsed.seo_title || `${parsed.title} | The Digital Librarian`,
+    seo_description: parsed.seo_description || parsed.excerpt,
     wp_post_id: parsed.wp_id,
     original_link: parsed.original_link
   };
@@ -613,6 +630,8 @@ export function parseWordPressWxrPages(
 
     let thumbnailId: string | null = null;
     let elementorDataStr: string | null = null;
+    let seoTitle = '';
+    let seoDescription = '';
 
     const postmetas = Array.from(item.querySelectorAll('wp\\:postmeta, postmeta'));
     postmetas.forEach(meta => {
@@ -621,6 +640,8 @@ export function parseWordPressWxrPages(
 
       if (key === '_thumbnail_id') thumbnailId = value;
       else if (key === '_elementor_data') elementorDataStr = value;
+      else if (SEO_TITLE_KEYS.includes(key) && value && !seoTitle) seoTitle = decodeEntities(value);
+      else if (SEO_DESCRIPTION_KEYS.includes(key) && value && !seoDescription) seoDescription = decodeEntities(value);
     });
 
     let rawContent = getXmlNodeValue(item, 'content:encoded') || getXmlNodeValue(item, 'encoded') || '';
@@ -700,6 +721,8 @@ export function parseWordPressWxrPages(
       has_featured_image,
       word_count: words,
       sections,
+      seo_title: seoTitle || undefined,
+      seo_description: seoDescription || undefined,
       is_duplicate,
       duplicate_reason,
       matched_existing_id
@@ -733,8 +756,8 @@ export function convertWxrPageToSitePage(
     slug: parsed.slug,
     sections: parsed.sections,
     featured_image: parsed.featured_image,
-    seo_title: `${parsed.title} | The Digital Librarian`,
-    seo_description: parsed.excerpt || 'Professional information and guidance from The Digital Librarian.',
+    seo_title: parsed.seo_title || `${parsed.title} | The Digital Librarian`,
+    seo_description: parsed.seo_description || parsed.excerpt || 'Professional information and guidance from The Digital Librarian.',
     published: resolvePublished(parsed.status, statusMode),
     created_at: parsed.date,
     updated_at: new Date().toISOString(),

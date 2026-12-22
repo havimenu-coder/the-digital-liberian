@@ -46,8 +46,15 @@ describe('LAM Resources page', () => {
       expect(r.destination).toBe('/lam-resources/');
       expect(r.permanent).toBe(false);
     }
-    // The PDFs must keep being served as files (Vercel checks the filesystem before rewrites).
-    expect(config.rewrites).toEqual([{ source: '/(.*)', destination: '/index.html' }]);
+    // The PDFs must keep being served as files: Vercel checks the filesystem before rewrites,
+    // and the rewrites only send non-file page addresses to the page function (Phase 3, Stage 1).
+    expect(config.rewrites).toEqual([
+      { source: '/sitemap.xml', destination: '/api/sitemap' },
+      { source: '/((?!api/).*)', destination: '/api/page?path=/$1' },
+    ]);
+    for (const r of LAM_RESOURCES) {
+      expect(readFileSync(`public${lamResourceUrl(r)}`).subarray(0, 5).toString()).toBe('%PDF-');
+    }
   });
 
   it('shows the three categories with all 10 documents', async () => {

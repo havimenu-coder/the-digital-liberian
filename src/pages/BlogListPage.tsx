@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Search, Calendar, Clock, ArrowRight, BookOpen } from 'lucide-react';
 import { dataStore } from '../lib/storage';
 import { BlogPost } from '../types';
@@ -7,7 +7,15 @@ import { BlogPost } from '../types';
 export const BlogListPage: React.FC = () => {
   const [posts, setPosts] = useState<BlogPost[]>([]);
   const [search, setSearch] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState('all');
+  // The category is kept in the address (/blog?category=Library), so old WordPress
+  // category addresses can redirect to a filtered blog and filtered views can be shared.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedCategory = (searchParams.get('category') || '').trim();
+  const setSelectedCategory = (cat: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (cat === 'all') next.delete('category'); else next.set('category', cat);
+    setSearchParams(next, { replace: true });
+  };
 
   useEffect(() => {
     dataStore.getBlogPosts().then(res => setPosts(res.filter(p => p.published)));
@@ -16,10 +24,19 @@ export const BlogListPage: React.FC = () => {
     return () => window.removeEventListener('thedl_storage_update', handleUpdate);
   }, []);
 
-  const categories = ['all', ...Array.from(new Set(posts.map(p => p.category)))];
+  const postCategories = Array.from(new Set(posts.map(p => p.category).filter(Boolean)));
+  // Match the requested category case-insensitively against the categories in use.
+  const selectedCategory = !requestedCategory
+    ? 'all'
+    : postCategories.find(c => c.toLowerCase() === requestedCategory.toLowerCase()) ?? requestedCategory;
+  const categories = ['all', ...postCategories, ...(selectedCategory !== 'all' && !postCategories.includes(selectedCategory) ? [selectedCategory] : [])];
 
   const filteredPosts = posts.filter(post => {
-    const matchCat = selectedCategory === 'all' || post.category === selectedCategory;
+    // An article's main category, or a further category kept among its tags (WordPress import).
+    const wanted = selectedCategory.toLowerCase();
+    const matchCat = selectedCategory === 'all'
+      || (post.category || '').toLowerCase() === wanted
+      || (post.tags || []).some(t => t.toLowerCase() === wanted);
     const matchSearch = post.title.toLowerCase().includes(search.toLowerCase()) ||
       post.excerpt.toLowerCase().includes(search.toLowerCase()) ||
       post.tags.some(t => t.toLowerCase().includes(search.toLowerCase()));

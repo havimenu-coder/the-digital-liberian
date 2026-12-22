@@ -37,6 +37,8 @@ import {
   collectMediaUrls,
   importWpMedia,
   registerRecoveredMedia,
+  extractInlineImages,
+  RecoveredMedia,
   rewriteContent,
   rewriteUrl,
   MediaFailure
@@ -299,6 +301,29 @@ export const AdminPageImporter: React.FC = () => {
     let mediaMissing: MediaFailure[] = [];
     let sources = pagesToImport.map(p => ({ ...p }));
 
+    // 1b. Images embedded in the page text (data: URLs) are uploaded once as normal files
+    if (copyMedia && isSupabaseConfigured) {
+      const inlineCache = new Map<string, string>();
+      const inlineUploaded: RecoveredMedia[] = [];
+      for (const p of sources) {
+        if (!p.content.includes('data:image/')) continue;
+        setImportProgress({ current: 0, total: 1, currentTitle: `Uploading embedded images: ${p.title}` });
+        const { html, report } = await extractInlineImages(p.content, undefined, inlineCache);
+        p.content = html;
+        p.sections = convertWordPressContentToSections(p.title, p.excerpt, html, p.featured_image || undefined);
+        inlineUploaded.push(...report.uploaded);
+        mediaMissing = [...mediaMissing, ...report.failed.map(f => ({ ...f, url: `${f.url} in "${p.title}"` }))];
+      }
+      mediaRecovered += inlineUploaded.length;
+      if (inlineUploaded.length) {
+        try {
+          await registerRecoveredMedia(inlineUploaded, dataStore);
+        } catch (err) {
+          failedItems.push({ title: 'Media Library', error: `Embedded images were uploaded but could not be listed in the Media Library: ${err instanceof Error ? err.message : 'unknown error'}` });
+        }
+      }
+    }
+
     // 1. Copy WordPress media into Supabase Storage, then rebuild the page sections from the updated content
     if (copyMedia && isSupabaseConfigured) {
       const urls = sources.flatMap(p => collectMediaUrls(p));
@@ -320,9 +345,9 @@ export const AdminPageImporter: React.FC = () => {
             };
           });
         }
-        mediaRecovered = report.recovered.filter(r => !r.reused).length;
-        mediaReused = report.recovered.filter(r => r.reused).length;
-        mediaMissing = report.failed;
+        mediaRecovered += report.recovered.filter(r => !r.reused).length;
+        mediaReused += report.recovered.filter(r => r.reused).length;
+        mediaMissing = [...mediaMissing, ...report.failed];
         try {
           await registerRecoveredMedia(report.recovered, dataStore);
         } catch (err) {

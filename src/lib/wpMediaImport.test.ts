@@ -6,6 +6,7 @@ import {
   rewriteUrl,
   mediaKey,
   registerRecoveredMedia,
+  extractInlineImages,
 } from './wpMediaImport';
 
 const A = 'https://www.thedigital-librarian.com/wp-content/uploads/2021/03/a-300x200.jpg';
@@ -108,5 +109,38 @@ describe('registerRecoveredMedia', () => {
     expect(added).toBe(1);
     expect(saved[0]).toMatchObject({ file_name: 'guide.pdf', title: 'guide', file_type: 'pdf', file_size: '2.0 KB' });
     expect(saved[0].id).toMatch(/^[0-9a-f-]{36}$/);
+  });
+});
+
+describe('extractInlineImages', () => {
+  const PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+  const html = `<p>a</p><img src="data:image/png;base64,${PNG}" alt="one"><img src="data:image/png;base64,${PNG}" alt="same again"><img src="data:image/svg+xml;base64,PHN2Zy8+" alt="svg">`;
+
+  it('uploads each distinct embedded image once and links to it', async () => {
+    const uploads: string[] = [];
+    const upload = async (path: string, data: Uint8Array, type: string) => {
+      uploads.push(`${path}|${type}|${data.byteLength}`);
+      return `https://cdn.test/${path}`;
+    };
+    const { html: out, report } = await extractInlineImages(html, upload);
+    expect(uploads).toHaveLength(1);
+    expect(uploads[0]).toMatch(/^wp-media\/inline\/[0-9a-f]{24}\.png\|image\/png\|\d+$/);
+    expect(report.replaced).toBe(2);
+    expect(out).not.toContain('data:image/png');
+    expect(out.match(/https:\/\/cdn\.test\/wp-media\/inline\//g)).toHaveLength(2);
+    expect(out).toContain('alt="one"');
+    expect(report.failed).toEqual([{ url: 'embedded image (image/svg+xml)', error: 'unsupported embedded image type' }]);
+  });
+
+  it('keeps the image and reports it when the upload fails', async () => {
+    const { html: out, report } = await extractInlineImages(html, async () => { throw new Error('denied'); });
+    expect(report.replaced).toBe(0);
+    expect(out).toBe(html);
+    expect(report.failed[0].error).toBe('upload failed: denied');
+  });
+
+  it('leaves content without embedded images untouched', async () => {
+    const plain = '<p><img src="https://example.com/a.png"></p>';
+    expect((await extractInlineImages(plain, async () => 'x')).html).toBe(plain);
   });
 });

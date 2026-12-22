@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
 import { CheckCircle2, ArrowLeft, ArrowRight, ShieldCheck, HelpCircle } from 'lucide-react';
 import { dataStore } from '../lib/storage';
+import { useDocumentMeta } from '../lib/seo/documentMeta';
+import { fullTitle } from '../lib/seo/routes';
 import { Service } from '../types';
 
 export const SolutionDetailPage: React.FC = () => {
@@ -20,6 +22,10 @@ export const SolutionDetailPage: React.FC = () => {
       })
       .finally(() => setLoading(false));
   }, [slug]);
+
+  useDocumentMeta(service
+    ? { title: fullTitle(service.title), description: service.short_description, canonicalPath: `/solutions/${service.slug}` }
+    : loading ? null : { title: fullTitle('Page not found'), index: false });
 
   if (loading) {
     return (

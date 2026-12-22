@@ -207,3 +207,93 @@ export async function registerRecoveredMedia(
   }
   return added;
 }
+
+// ---------------------------------------------------------------------------
+// Images embedded in the article text as data: URLs (base64). They make the
+// article very large (every visitor would download them with the article list),
+// so they are uploaded to Storage once and replaced by normal links.
+// ---------------------------------------------------------------------------
+
+const INLINE_TYPES: Record<string, string> = {
+  'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'image/avif': 'avif',
+};
+const INLINE_MAX_BYTES = 15 * 1024 * 1024;
+const DATA_URL = /^data:(image\/[a-z0-9.+-]+);base64,([a-z0-9+/=\s]+)$/i;
+
+/** Uploads one file and returns its public URL; "already exists" must resolve to the same URL. */
+export type InlineUploader = (path: string, data: Uint8Array<ArrayBuffer>, contentType: string) => Promise<string>;
+
+export interface InlineImageReport {
+  replaced: number;
+  uploaded: RecoveredMedia[];
+  failed: MediaFailure[];
+}
+
+async function sha256Hex(data: Uint8Array<ArrayBuffer>): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', data);
+  return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** Default uploader: the signed-in administrator's own session (Storage rules apply). */
+export const supabaseInlineUploader: InlineUploader = async (path, data, contentType) => {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { error } = await supabase.storage.from('media').upload(path, new Blob([data], { type: contentType }), {
+    contentType, upsert: false, cacheControl: '31536000',
+  });
+  if (error && !/exists|duplicate/i.test(error.message)) throw new Error(error.message);
+  return supabase.storage.from('media').getPublicUrl(path).data.publicUrl;
+};
+
+/**
+ * Replaces data: images in `html` with uploaded files. Identical images are stored once
+ * (the file name is derived from the content). Images that cannot be uploaded are left
+ * as they are and reported.
+ */
+export async function extractInlineImages(
+  html: string,
+  upload: InlineUploader = supabaseInlineUploader,
+  cache: Map<string, string> = new Map()
+): Promise<{ html: string; report: InlineImageReport }> {
+  const report: InlineImageReport = { replaced: 0, uploaded: [], failed: [] };
+  if (!html || !html.includes('data:image/')) return { html, report };
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  for (const img of Array.from(doc.querySelectorAll('img[src^="data:"]'))) {
+    const src = img.getAttribute('src') || '';
+    const m = DATA_URL.exec(src);
+    const label = `embedded image (${src.slice(5, src.indexOf(';')) || 'unknown type'})`;
+    if (!m || !INLINE_TYPES[m[1].toLowerCase()]) {
+      report.failed.push({ url: label, error: 'unsupported embedded image type' });
+      continue;
+    }
+    const contentType = m[1].toLowerCase();
+    let data: Uint8Array<ArrayBuffer>;
+    try {
+      data = Uint8Array.from(atob(m[2].replace(/\s/g, '')), c => c.charCodeAt(0));
+    } catch {
+      report.failed.push({ url: label, error: 'the embedded image data is damaged' });
+      continue;
+    }
+    if (data.byteLength > INLINE_MAX_BYTES) {
+      report.failed.push({ url: label, error: 'embedded image is larger than 15 MB' });
+      continue;
+    }
+    const hash = (await sha256Hex(data)).slice(0, 24);
+    let url = cache.get(hash);
+    if (!url) {
+      const path = `wp-media/inline/${hash}.${INLINE_TYPES[contentType]}`;
+      try {
+        url = await upload(path, data, contentType);
+      } catch (err) {
+        report.failed.push({ url: label, error: `upload failed: ${err instanceof Error ? err.message : 'unknown error'}` });
+        continue;
+      }
+      cache.set(hash, url);
+      report.uploaded.push({ original: label, url, path, contentType, bytes: data.byteLength, reused: false });
+    }
+    img.setAttribute('src', url);
+    img.removeAttribute('srcset');
+    img.removeAttribute('sizes');
+    report.replaced++;
+  }
+  return { html: report.replaced ? sanitizeHtml(doc.body.innerHTML).trim() : html, report };
+}
