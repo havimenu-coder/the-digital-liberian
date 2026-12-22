@@ -5,12 +5,14 @@ const db = vi.hoisted(() => ({
   calls: [] as { table: string; op: string; payload?: unknown; filters: string[]; selected: boolean }[],
   rows: {} as Record<string, unknown[]>,
   failInsert: null as null | ((row: Record<string, unknown>) => { message: string; code?: string; details?: string } | null),
-  nextError: null as null | { message: string; code?: string; details?: string }
+  nextError: null as null | { message: string; code?: string; details?: string },
+  removeError: null as null | { message: string }
 }));
 
 vi.mock('../supabase', () => {
   const builder = (table: string) => {
     const call = { table, op: 'select', payload: undefined as unknown, filters: [] as string[], selected: false };
+    let oneRow = false;
     const run = () => {
       db.calls.push(call);
       if (db.nextError && call.op !== 'select') { const e = db.nextError; db.nextError = null; return { data: null, error: e }; }
@@ -18,7 +20,12 @@ vi.mock('../supabase', () => {
         const rows = Array.isArray(call.payload) ? call.payload : [call.payload];
         for (const r of rows) { const e = db.failInsert(r as Record<string, unknown>); if (e) return { data: null, error: e }; }
       }
-      if (call.op === 'select') return { data: db.rows[table] ?? [], error: null };
+      if (call.op === 'select') {
+        const rows = (db.rows[table] ?? []) as Record<string, unknown>[];
+        if (!oneRow) return { data: rows, error: null };
+        const match = rows.filter(r => call.filters.every(f => !f.includes('=') || f.includes('!=') || String(r[f.split('=')[0]]) === f.split('=').slice(1).join('=')));
+        return { data: match[0] ?? null, error: null };
+      }
       return { data: null, error: null };
     };
     const b: any = {
@@ -30,21 +37,29 @@ vi.mock('../supabase', () => {
       eq: (c: string, v: unknown) => { call.filters.push(`${c}=${v}`); return b; },
       neq: (c: string, v: unknown) => { call.filters.push(`${c}!=${v}`); return b; },
       in: (c: string, v: unknown[]) => { call.filters.push(`${c} in [${v.join(',')}]`); return b; },
-      order: () => b, limit: () => b, maybeSingle: () => b, single: () => { call.selected = true; return b; },
+      order: () => b, limit: () => b, maybeSingle: () => { oneRow = true; return b; }, single: () => { call.selected = true; return b; },
       then: (res: any, rej: any) => Promise.resolve(run()).then(res, rej)
     };
     return b;
   };
-  return { isSupabaseConfigured: true, supabase: { from: (t: string) => builder(t) } };
+  const storage = {
+    from: (bucket: string) => ({
+      remove: async (paths: string[]) => {
+        db.calls.push({ table: `storage:${bucket}`, op: 'remove', payload: paths, filters: [], selected: false });
+        return { data: [], error: db.removeError };
+      }
+    })
+  };
+  return { isSupabaseConfigured: true, supabaseUrl: 'https://proj.supabase.co', supabase: { from: (t: string) => builder(t), storage } };
 });
 
-import { dataStore, isUuid, describeDbError } from './index';
+import { dataStore, isUuid, describeDbError, mediaBucketPath } from './index';
 import type { BlogPost, NavigationItem, Page } from '../../types';
 
 const UUID = '6f1c2b0e-8a4d-4c1e-9b7a-0d2e3f4a5b6c';
 const writes = () => db.calls.filter(c => c.op !== 'select');
 
-beforeEach(() => { db.calls = []; db.rows = {}; db.failInsert = null; db.nextError = null; });
+beforeEach(() => { db.calls = []; db.rows = {}; db.failInsert = null; db.nextError = null; db.removeError = null; });
 
 const post = (over: Partial<BlogPost> = {}): BlogPost => ({
   id: 'post-1734', title: 'T', slug: 'my-post', excerpt: 'e', content: 'c', featured_image: '', category: 'News',
@@ -199,5 +214,34 @@ describe('public form submissions', () => {
     expect(writes()[0]).toMatchObject({ op: 'insert', selected: false });
     expect((writes()[0].payload as any).status).toBe('new');
     expect(isUuid(saved.id)).toBe(true);
+  });
+});
+
+describe('media library delete', () => {
+  const SUPA = 'https://proj.supabase.co';
+  const fileUrl = `${SUPA}/storage/v1/object/public/media/wp-media/2021/05/my%20file.png`;
+
+  it('removes the stored file before deleting the entry, so its public URL stops working', async () => {
+    db.rows.media_items = [{ id: UUID, file_url: fileUrl }];
+    await dataStore.deleteMediaItem(UUID);
+    expect(writes().map(w => [w.table, w.op, w.payload])).toEqual([
+      ['storage:media', 'remove', ['wp-media/2021/05/my file.png']],
+      ['media_items', 'delete', undefined],
+    ]);
+  });
+
+  it('keeps the entry when the file cannot be removed', async () => {
+    db.rows.media_items = [{ id: UUID, file_url: fileUrl }];
+    db.removeError = { message: 'permission denied' };
+    await expect(dataStore.deleteMediaItem(UUID)).rejects.toThrow(/Failed to delete the stored file/);
+    expect(writes().some(w => w.op === 'delete')).toBe(false);
+  });
+
+  it('never touches storage for files hosted elsewhere', async () => {
+    db.rows.media_items = [{ id: UUID, file_url: 'https://slyvester.havischools.com/wp-content/uploads/a.png' }];
+    await dataStore.deleteMediaItem(UUID);
+    expect(writes().map(w => w.op)).toEqual(['delete']);
+    expect(mediaBucketPath(`${SUPA}/storage/v1/object/public/other/a.png`)).toBeNull();
+    expect(mediaBucketPath(`${SUPA}/storage/v1/object/public/media/..%2Fx`)).toBeNull();
   });
 });

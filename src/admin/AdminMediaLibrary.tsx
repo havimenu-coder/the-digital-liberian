@@ -87,7 +87,7 @@ export const AdminMediaLibrary: React.FC = () => {
   };
 
   const handleDelete = async (id: string) => {
-    if (confirm('Delete this media item?')) {
+    if (confirm('Delete this file? It is removed from storage and stops working anywhere it is used on the site.')) {
       if (!(await adminSave(() => dataStore.deleteMediaItem(id), 'Media item deleted'))) return;
       await loadMedia();
     }

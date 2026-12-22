@@ -23,10 +23,12 @@ export function isWpUploadUrl(raw: string | undefined | null): boolean {
   }
 }
 
-/** Same file regardless of protocol, www, query string or fragment. */
+/**
+ * Same file regardless of protocol, host, query string or fragment: the live site and
+ * slyvester.havischools.com serve copies of the same WordPress uploads folder.
+ */
 export function mediaKey(raw: string): string {
-  const u = new URL(raw);
-  return `${u.hostname.toLowerCase().replace(/^www\./, '')}${decodeURIComponent(u.pathname)}`;
+  return decodeURIComponent(new URL(raw).pathname);
 }
 
 const LINKED_FILE = /\.(jpe?g|png|webp|gif|avif|pdf)$/i;

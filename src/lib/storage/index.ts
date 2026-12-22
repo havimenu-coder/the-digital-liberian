@@ -36,7 +36,7 @@ import {
   initialMediaItems
 } from '../seedData';
 
-import { supabase, isSupabaseConfigured } from '../supabase';
+import { supabase, isSupabaseConfigured, supabaseUrl } from '../supabase';
 import { sanitizeHtml, looksLikeHtml } from '../sanitizeHtml';
 
 // Save-time sanitization (defence in depth; rendering also sanitizes via <SafeHtml>).
@@ -324,6 +324,20 @@ async function deleteRow<T extends { id?: string }>(
     return;
   }
   saveLocal(key, loadLocal<T[]>(key, fallback).filter(item => item.id !== id));
+}
+
+/** Object path inside this project's public 'media' bucket, or null for any other URL. */
+export function mediaBucketPath(url: string | undefined | null): string | null {
+  const base = supabaseUrl;
+  const prefix = `${base}/storage/v1/object/public/media/`;
+  if (!base || !url || !url.startsWith(prefix)) return null;
+  const path = url.slice(prefix.length).split(/[?#]/)[0];
+  try {
+    const decoded = decodeURIComponent(path);
+    return decoded && !decoded.includes('..') ? decoded : null;
+  } catch {
+    return null;
+  }
 }
 
 export const dataStore = {
@@ -793,7 +807,21 @@ export const dataStore = {
     saveLocal(STORAGE_KEYS.MEDIA, list);
   },
 
+  /**
+   * Deletes a Media Library entry and, when the file lives in this project's 'media'
+   * bucket, the stored file itself, so a deleted file stops being reachable at its
+   * public URL. If the file cannot be removed, the entry is kept and an error is shown.
+   */
   deleteMediaItem: async (id: string): Promise<void> => {
+    if (isSupabaseConfigured && supabase && isUuid(id)) {
+      const { data, error } = await supabase.from('media_items').select('file_url').eq('id', id).maybeSingle();
+      if (error) throw dbFailure('load', 'media_items', error);
+      const path = mediaBucketPath((data as { file_url?: string } | null)?.file_url);
+      if (path) {
+        const { error: removeError } = await supabase.storage.from('media').remove([path]);
+        if (removeError) throw new Error(`Failed to delete the stored file: ${removeError.message}`);
+      }
+    }
     await deleteRow('media_items', STORAGE_KEYS.MEDIA, initialMediaItems, id);
   }
 };
