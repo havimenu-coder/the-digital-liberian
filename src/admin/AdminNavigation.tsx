@@ -7,12 +7,16 @@ import { NavigationItem } from '../types';
 export const AdminNavigation: React.FC = () => {
   const [items, setItems] = useState<NavigationItem[]>([]);
   const [isSaved, setIsSaved] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
-    dataStore.getNavigation().then(setItems);
+    dataStore.getNavigationForAdmin()
+      .then(list => { setItems(list); setLoadError(null); })
+      .catch(err => setLoadError(err instanceof Error ? err.message : 'Could not load the menu.'));
   }, []);
 
   const handleSave = async () => {
+    if (loadError) return; // never save over the real menu when it could not be loaded
     if (!(await adminSave(() => dataStore.updateNavigation(items), 'Navigation saved'))) return;
     setIsSaved(true);
     setTimeout(() => setIsSaved(false), 3000);
@@ -80,6 +84,16 @@ export const AdminNavigation: React.FC = () => {
     });
     setItems(list);
   };
+
+  if (loadError) {
+    return (
+      <div className="p-6 bg-rose-50 border border-rose-200 rounded-2xl text-sm text-rose-800 space-y-2" role="alert">
+        <div className="font-bold">The menu could not be loaded, so editing is disabled to protect the live menu.</div>
+        <div>{loadError}</div>
+        <div>Check your connection and sign-in, then reload this page.</div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-6">

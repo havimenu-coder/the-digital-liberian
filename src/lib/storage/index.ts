@@ -418,6 +418,19 @@ export const dataStore = {
   },
 
   /**
+   * STRICT (admin menu editor): a failed read throws instead of showing the built-in
+   * menu, because saving that fallback would replace the real menu items.
+   */
+  getNavigationForAdmin: async (): Promise<NavigationItem[]> => {
+    if (isSupabaseConfigured && supabase) {
+      const { data, error } = await supabase.from('navigation_items').select('*').order('display_order', { ascending: true });
+      if (error) throw dbFailure('load', 'navigation_items', error);
+      return (data ?? []).map((item: any) => ({ ...item, order: item.display_order })) as NavigationItem[];
+    }
+    return loadLocal<NavigationItem[]>(STORAGE_KEYS.NAVIGATION, initialNavigation);
+  },
+
+  /**
    * Saves the whole menu without ever emptying it first: items are created/updated
    * by id, then only the items the editor removed are deleted. If any step fails the
    * previous menu items are still in place (never a blank menu).
