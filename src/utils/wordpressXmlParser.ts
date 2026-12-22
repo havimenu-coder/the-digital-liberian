@@ -32,6 +32,8 @@ export interface WxrPageParseResult {
   postsCount: number;
   attachmentsCount: number;
   pages: ParsedWxrPage[];
+  /** Trashed / auto-draft items that were left out. */
+  excludedCount?: number;
 }
 
 export interface ParsedWxrPost {
@@ -67,6 +69,8 @@ export interface WxrParseResult {
   attachmentsCount: number;
   posts: ParsedWxrPost[];
   categoriesSummary: { name: string; count: number }[];
+  /** Trashed / auto-draft items that were left out. */
+  excludedCount?: number;
 }
 
 /**
@@ -108,6 +112,52 @@ function decodeEntities(str: string): string {
   const parser = new DOMParser();
   const doc = parser.parseFromString(str, 'text/html');
   return doc.body.textContent || str;
+}
+
+/** WordPress statuses that are never real content and are left out of imports. */
+const EXCLUDED_STATUSES = new Set(['trash', 'auto-draft', 'inherit']);
+
+/** How imported items get their published/draft state. */
+export type ImportStatusMode = 'wordpress' | 'draft' | 'published';
+
+/**
+ * WordPress dates ("2021-03-04 09:15:00") are the site's local time. Taking the
+ * date part directly avoids the day shifting when converted through UTC.
+ */
+function parseWpDate(raw: string): string {
+  const m = raw && raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (m && m[1] !== '0000') return `${m[1]}-${m[2]}-${m[3]}`;
+  if (raw) {
+    const d = new Date(raw);
+    if (!isNaN(d.getTime())) return d.toISOString().split('T')[0];
+  }
+  return new Date().toISOString().split('T')[0];
+}
+
+/** Map of author login -> display name from the channel's <wp:author> entries. */
+function readAuthorNames(channel: Element | null): Record<string, string> {
+  const names: Record<string, string> = {};
+  if (!channel) return names;
+  Array.from(channel.getElementsByTagName('wp:author')).forEach(a => {
+    const login = getXmlNodeValue(a, 'wp:author_login');
+    const display = getXmlNodeValue(a, 'wp:author_display_name');
+    const first = getXmlNodeValue(a, 'wp:author_first_name');
+    const last = getXmlNodeValue(a, 'wp:author_last_name');
+    const full = [first, last].filter(Boolean).join(' ');
+    if (login) names[login] = decodeEntities(display || full || login);
+  });
+  return names;
+}
+
+/** Status shown in previews and used when "keep WordPress status" is chosen. */
+export function isWordPressPublished(status: string): boolean {
+  return status === 'publish';
+}
+
+function resolvePublished(status: string, mode: ImportStatusMode): boolean {
+  if (mode === 'draft') return false;
+  if (mode === 'published') return true;
+  return isWordPressPublished(status);
 }
 
 /**
@@ -224,6 +274,7 @@ export function parseWordPressWxr(
   const siteTitle = channel ? getXmlNodeValue(channel, 'title') : 'WordPress Site';
   const siteUrl = channel ? getXmlNodeValue(channel, 'link') : '';
   const wxrVersion = channel ? getXmlNodeValue(channel, 'wp:wxr_version') : '1.2';
+  const authorNames = readAuthorNames(channel);
 
   // Attachment map (attachment_id -> image_url)
   const attachmentMap: Record<string, string> = {};
@@ -252,13 +303,19 @@ export function parseWordPressWxr(
 
   // Second pass: extract blog posts
   const posts: ParsedWxrPost[] = [];
+  let excludedCount = 0;
   const categoryCounter: Record<string, number> = {};
 
   items.forEach((item, index) => {
     const postType = getXmlNodeValue(item, 'wp:post_type') || getXmlNodeValue(item, 'post_type');
 
-    // Only process blog posts
+    // Only process blog posts; trashed and auto-saved items are not content
     if (postType !== 'post') {
+      return;
+    }
+    const itemStatus = getXmlNodeValue(item, 'wp:status') || getXmlNodeValue(item, 'status') || 'publish';
+    if (EXCLUDED_STATUSES.has(itemStatus)) {
+      excludedCount++;
       return;
     }
 
@@ -275,21 +332,12 @@ export function parseWordPressWxr(
     }
 
     const rawDate = getXmlNodeValue(item, 'wp:post_date') || getXmlNodeValue(item, 'post_date') || getXmlNodeValue(item, 'pubDate');
-    let dateStr = new Date().toISOString().split('T')[0];
-    if (rawDate) {
-      try {
-        const parsedDate = new Date(rawDate);
-        if (!isNaN(parsedDate.getTime())) {
-          dateStr = parsedDate.toISOString().split('T')[0];
-        }
-      } catch {
-        // Fallback to today
-      }
-    }
+    const dateStr = parseWpDate(rawDate);
 
-    const status = getXmlNodeValue(item, 'wp:status') || getXmlNodeValue(item, 'status') || 'publish';
+    const status = itemStatus;
     const original_link = getXmlNodeValue(item, 'link') || getXmlNodeValue(item, 'guid');
-    const author = getXmlNodeValue(item, 'dc:creator') || getXmlNodeValue(item, 'creator') || 'Sylvester I. Ebhonu';
+    const authorLogin = getXmlNodeValue(item, 'dc:creator') || getXmlNodeValue(item, 'creator');
+    const author = (authorLogin && (authorNames[authorLogin] || authorLogin)) || 'Sylvester I. Ebhonu';
 
     // Categories & Tags
     const categories: string[] = [];
@@ -367,10 +415,8 @@ export function parseWordPressWxr(
       if (firstImg) {
         featured_image = firstImg;
         has_featured_image = true;
-      } else {
-        // Fallback default placeholder
-        featured_image = 'https://images.unsplash.com/photo-1499750310107-5fef28a66643?auto=format&fit=crop&w=1200&q=80';
       }
+      // No image: left empty rather than substituting an unrelated stock photo.
     }
 
     // Word Count & Reading Time
@@ -394,13 +440,8 @@ export function parseWordPressWxr(
         return true;
       }
       // Match 3: Original Link
-      if (original_link && existing.original_link && existing.original_link === original_link) {
+      if (original_link && existing.original_link && existing.original_link.toLowerCase() === original_link.toLowerCase()) {
         duplicate_reason = 'Matched original WordPress post URL';
-        return true;
-      }
-      // Match 4: Exact Title
-      if (existing.title && existing.title.trim().toLowerCase() === title.trim().toLowerCase()) {
-        duplicate_reason = 'Matched exact post title';
         return true;
       }
       return false;
@@ -449,28 +490,39 @@ export function parseWordPressWxr(
     pagesCount,
     attachmentsCount,
     posts,
-    categoriesSummary
+    categoriesSummary,
+    excludedCount
   };
 }
 
 /**
  * Convert a ParsedWxrPost into the website's BlogPost record
  */
-export function convertWxrPostToBlogPost(parsed: ParsedWxrPost): BlogPost {
+export function convertWxrPostToBlogPost(
+  parsed: ParsedWxrPost,
+  statusMode: ImportStatusMode = 'wordpress'
+): BlogPost {
+  const primaryCategory = parsed.categories[0] || 'General';
+  // The site stores one category per article; further WordPress categories are kept as tags.
+  const tags = [...parsed.tags];
+  parsed.categories.slice(1).forEach(c => {
+    if (!tags.some(t => t.toLowerCase() === c.toLowerCase())) tags.push(c);
+  });
+  const isSylvester = /sylvester/i.test(parsed.author || '');
   return {
-    id: `wp-${parsed.wp_id}`,
+    id: crypto.randomUUID(),
     title: parsed.title,
     slug: parsed.slug,
     excerpt: parsed.excerpt,
     content: parsed.content,
     featured_image: parsed.featured_image,
     video_url: '',
-    category: parsed.categories[0] || 'General',
-    tags: parsed.tags.length > 0 ? parsed.tags : ['WordPress', parsed.categories[0] || 'Articles'],
+    category: primaryCategory,
+    tags,
     author_name: parsed.author || 'Sylvester I. Ebhonu',
-    author_role: 'Founder & Lead Consultant',
-    author_avatar: '/images/sylvester-portrait.png',
-    published: true,
+    author_role: isSylvester || !parsed.author ? 'Founder & Lead Consultant' : '',
+    author_avatar: isSylvester || !parsed.author ? '/images/sylvester-portrait.png' : '',
+    published: resolvePublished(parsed.status, statusMode),
     published_at: parsed.date,
     reading_time: parsed.reading_time,
     seo_title: `${parsed.title} | The Digital Librarian`,
@@ -504,6 +556,7 @@ export function parseWordPressWxrPages(
   const siteTitle = channel ? getXmlNodeValue(channel, 'title') : 'WordPress Site';
   const siteUrl = channel ? getXmlNodeValue(channel, 'link') : '';
   const wxrVersion = channel ? getXmlNodeValue(channel, 'wp:wxr_version') : '1.2';
+  const authorNames = readAuthorNames(channel);
 
   const attachmentMap: Record<string, string> = {};
   const items = Array.from(xmlDoc.querySelectorAll('item'));
@@ -529,10 +582,16 @@ export function parseWordPressWxrPages(
 
   // Pass 2: Pages
   const pages: ParsedWxrPage[] = [];
+  let excludedCount = 0;
 
   items.forEach((item, index) => {
     const postType = getXmlNodeValue(item, 'wp:post_type') || getXmlNodeValue(item, 'post_type');
     if (postType !== 'page') return;
+    const itemStatus = getXmlNodeValue(item, 'wp:status') || getXmlNodeValue(item, 'status') || 'publish';
+    if (EXCLUDED_STATUSES.has(itemStatus)) {
+      excludedCount++;
+      return;
+    }
 
     const wp_id = getXmlNodeValue(item, 'wp:post_id') || getXmlNodeValue(item, 'post_id') || `page-${index}`;
     const rawTitle = getXmlNodeValue(item, 'title');
@@ -545,21 +604,12 @@ export function parseWordPressWxrPages(
     if (!slug) slug = `page-${wp_id}`;
 
     const rawDate = getXmlNodeValue(item, 'wp:post_date') || getXmlNodeValue(item, 'post_date') || getXmlNodeValue(item, 'pubDate');
-    let dateStr = new Date().toISOString().split('T')[0];
-    if (rawDate) {
-      try {
-        const parsedDate = new Date(rawDate);
-        if (!isNaN(parsedDate.getTime())) {
-          dateStr = parsedDate.toISOString().split('T')[0];
-        }
-      } catch {
-        // Fallback
-      }
-    }
+    const dateStr = parseWpDate(rawDate);
 
-    const status = getXmlNodeValue(item, 'wp:status') || getXmlNodeValue(item, 'status') || 'publish';
+    const status = itemStatus;
     const original_link = getXmlNodeValue(item, 'link') || getXmlNodeValue(item, 'guid');
-    const author = getXmlNodeValue(item, 'dc:creator') || getXmlNodeValue(item, 'creator') || 'Sylvester I. Ebhonu';
+    const authorLogin = getXmlNodeValue(item, 'dc:creator') || getXmlNodeValue(item, 'creator');
+    const author = (authorLogin && (authorNames[authorLogin] || authorLogin)) || 'Sylvester I. Ebhonu';
 
     let thumbnailId: string | null = null;
     let elementorDataStr: string | null = null;
@@ -601,8 +651,6 @@ export function parseWordPressWxrPages(
       if (firstImg) {
         featured_image = firstImg;
         has_featured_image = true;
-      } else {
-        featured_image = 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1200&q=80';
       }
     }
 
@@ -625,12 +673,8 @@ export function parseWordPressWxrPages(
         duplicate_reason = `Matched URL slug (/${slug})`;
         return true;
       }
-      if (original_link && existing.original_link && existing.original_link === original_link) {
+      if (original_link && existing.original_link && existing.original_link.toLowerCase() === original_link.toLowerCase()) {
         duplicate_reason = 'Matched original WordPress page URL';
-        return true;
-      }
-      if (existing.title && existing.title.trim().toLowerCase() === title.trim().toLowerCase()) {
-        duplicate_reason = 'Matched exact page title';
         return true;
       }
       return false;
@@ -671,23 +715,27 @@ export function parseWordPressWxrPages(
     pagesCount: pages.length,
     postsCount,
     attachmentsCount,
-    pages
+    pages,
+    excludedCount
   };
 }
 
 /**
  * Convert a ParsedWxrPage into the website's Page record
  */
-export function convertWxrPageToSitePage(parsed: ParsedWxrPage): Page {
+export function convertWxrPageToSitePage(
+  parsed: ParsedWxrPage,
+  statusMode: ImportStatusMode = 'draft'
+): Page {
   return {
-    id: `wp-page-${parsed.wp_id}`,
+    id: crypto.randomUUID(),
     title: parsed.title,
     slug: parsed.slug,
     sections: parsed.sections,
     featured_image: parsed.featured_image,
     seo_title: `${parsed.title} | The Digital Librarian`,
     seo_description: parsed.excerpt || 'Professional information and guidance from The Digital Librarian.',
-    published: false,
+    published: resolvePublished(parsed.status, statusMode),
     created_at: parsed.date,
     updated_at: new Date().toISOString(),
     wp_page_id: parsed.wp_id,

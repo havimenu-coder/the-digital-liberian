@@ -22,14 +22,25 @@ import {
   Plus
 } from 'lucide-react';
 import { dataStore } from '../lib/storage';
+import { isSupabaseConfigured } from '../lib/supabase';
 import { Page } from '../types';
 import { 
   parseWordPressWxrPages, 
   convertWxrPageToSitePage, 
+  isWordPressPublished,
+  ImportStatusMode,
   WxrPageParseResult, 
   ParsedWxrPage 
 } from '../utils/wordpressXmlParser';
-import { importWordPressFromUrl, WordPressImportedItem } from '../utils/wordpressImporter';
+import { importWordPressFromUrl, WordPressImportedItem, convertWordPressContentToSections } from '../utils/wordpressImporter';
+import {
+  collectMediaUrls,
+  importWpMedia,
+  registerRecoveredMedia,
+  rewriteContent,
+  rewriteUrl,
+  MediaFailure
+} from '../lib/wpMediaImport';
 
 export const AdminPageImporter: React.FC = () => {
   const [activeMode, setActiveMode] = useState<'xml' | 'url'>('xml');
@@ -46,6 +57,9 @@ export const AdminPageImporter: React.FC = () => {
   // Selection & Duplicate Controls
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [overwriteDuplicates, setOverwriteDuplicates] = useState(false);
+  // Pages default to drafts: converted layouts should be reviewed before going live.
+  const [statusMode, setStatusMode] = useState<ImportStatusMode>('draft');
+  const [copyMedia, setCopyMedia] = useState<boolean>(isSupabaseConfigured);
 
   // Filters & Search
   const [searchTerm, setSearchTerm] = useState('');
@@ -67,13 +81,29 @@ export const AdminPageImporter: React.FC = () => {
     updated: number;
     skipped: number;
     failed: number;
+    failedItems?: { title: string; error: string }[];
+    mediaRecovered?: number;
+    mediaReused?: number;
+    mediaMissing?: MediaFailure[];
   } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const loadExistingPages = async () => {
+    try {
+      setExistingPages(await dataStore.getPagesForImport());
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
   useEffect(() => {
-    dataStore.getPages().then(setExistingPages);
+    loadExistingPages();
   }, []);
+
+  const willPublish = (p: ParsedWxrPage) =>
+    statusMode === 'published' || (statusMode === 'wordpress' && isWordPressPublished(p.status));
 
   // Handle Drag & Drop
   const handleDragOver = (e: React.DragEvent) => {
@@ -124,9 +154,13 @@ export const AdminPageImporter: React.FC = () => {
   };
 
   // Analyze XML Pages
-  const handleAnalyzeXml = () => {
+  const handleAnalyzeXml = async () => {
     if (!xmlContent) {
-      setParseError('Please select or upload a WordPress WXR XML file first.');
+      setParseError('Please select or upload a WordPress XML file first.');
+      return;
+    }
+    if (!(await loadExistingPages())) {
+      setParseError('Could not load the existing pages, so duplicates cannot be detected. Check your connection and sign-in, then try again.');
       return;
     }
 
@@ -174,7 +208,7 @@ export const AdminPageImporter: React.FC = () => {
     try {
       const item: WordPressImportedItem = await importWordPressFromUrl(urlInput.trim());
       const sitePage: Page = {
-        id: `wp-page-${item.id || Date.now()}`,
+        id: crypto.randomUUID(),
         title: item.title,
         slug: item.slug,
         sections: item.sections,
@@ -187,8 +221,7 @@ export const AdminPageImporter: React.FC = () => {
       };
 
       await dataStore.savePage(sitePage);
-      const updated = await dataStore.getPages();
-      setExistingPages(updated);
+      await loadExistingPages();
 
       setImportSummary({
         completed: true,
@@ -252,69 +285,97 @@ export const AdminPageImporter: React.FC = () => {
 
     const pagesToImport = parseResult.pages.filter(p => selectedIds.has(p.wp_id));
     if (pagesToImport.length === 0) {
-      alert('Please select at least one page to import.');
+      setParseError('Please select at least one page to import.');
       return;
     }
 
     setIsImporting(true);
     setParseError(null);
-    setImportProgress({ current: 0, total: pagesToImport.length, currentTitle: 'Preparing pages...' });
+    setImportSummary(null);
 
-    let addedCount = 0;
-    let updatedCount = 0;
-    let skippedCount = 0;
-    let failedCount = 0;
+    const failedItems: { title: string; error: string }[] = [];
+    let mediaRecovered = 0;
+    let mediaReused = 0;
+    let mediaMissing: MediaFailure[] = [];
+    let sources = pagesToImport.map(p => ({ ...p }));
 
+    // 1. Copy WordPress media into Supabase Storage, then rebuild the page sections from the updated content
+    if (copyMedia && isSupabaseConfigured) {
+      const urls = sources.flatMap(p => collectMediaUrls(p));
+      if (urls.length > 0) {
+        setImportProgress({ current: 0, total: urls.length, currentTitle: 'Copying images to the Media Library...' });
+        const report = await importWpMedia(urls, {
+          onProgress: (done, total, url) =>
+            setImportProgress({ current: done, total, currentTitle: `Copying images: ${decodeURIComponent(url.split('/').pop() || url)}` }),
+        });
+        if (report.map.size > 0) {
+          sources = sources.map(p => {
+            const content = rewriteContent(p.content, report.map);
+            const featured_image = rewriteUrl(p.featured_image, report.map) || '';
+            return {
+              ...p,
+              content,
+              featured_image,
+              sections: convertWordPressContentToSections(p.title, p.excerpt, content, featured_image || undefined),
+            };
+          });
+        }
+        mediaRecovered = report.recovered.filter(r => !r.reused).length;
+        mediaReused = report.recovered.filter(r => r.reused).length;
+        mediaMissing = report.failed;
+        try {
+          await registerRecoveredMedia(report.recovered, dataStore);
+        } catch (err) {
+          failedItems.push({
+            title: 'Media Library',
+            error: `Images were copied but could not be listed in the Media Library: ${err instanceof Error ? err.message : 'unknown error'}`,
+          });
+        }
+      }
+    }
+
+    // 2. Convert
     const convertedPages: Page[] = [];
-
-    for (let i = 0; i < pagesToImport.length; i++) {
-      const wxrPage = pagesToImport[i];
-      setImportProgress({
-        current: i + 1,
-        total: pagesToImport.length,
-        currentTitle: wxrPage.title
-      });
-
+    sources.forEach(wxrPage => {
       try {
-        const sitePage = convertWxrPageToSitePage(wxrPage);
-        convertedPages.push(sitePage);
+        convertedPages.push(convertWxrPageToSitePage(wxrPage, statusMode));
       } catch (err) {
-        failedCount++;
-        setParseError(`Failed to convert "${wxrPage.title}": ${err instanceof Error ? err.message : 'Unknown error'}`);
+        failedItems.push({ title: wxrPage.title, error: err instanceof Error ? err.message : 'Could not convert this page.' });
       }
+    });
 
-      if (i % 3 === 0) {
-        await new Promise(r => setTimeout(r, 15));
-      }
-    }
-
-    // Save batch into website database
+    // 3. Save (duplicates matched by WordPress ID, original link or slug)
+    let added = 0, updated = 0, skipped = 0;
     if (convertedPages.length > 0) {
+      setImportProgress({ current: 0, total: convertedPages.length, currentTitle: 'Saving pages...' });
       try {
-        const res = await dataStore.savePagesBatch(convertedPages, overwriteDuplicates);
-        addedCount = res.added;
-        updatedCount = res.updated;
-        skippedCount = res.skipped;
+        const res = await dataStore.savePagesBatch(convertedPages, overwriteDuplicates, (done, total, title) =>
+          setImportProgress({ current: done, total, currentTitle: title || 'Saving pages...' })
+        );
+        added = res.added;
+        updated = res.updated;
+        skipped = res.skipped;
+        failedItems.push(...res.failed);
       } catch (err) {
-        failedCount += convertedPages.length;
-        setParseError(`Could not save imported pages: ${err instanceof Error ? err.message : 'Unknown storage error'}`);
+        const message = err instanceof Error ? err.message : 'Unknown storage error';
+        convertedPages.forEach(p => failedItems.push({ title: p.title, error: message }));
+        setParseError(`Could not save imported pages: ${message}`);
       }
     }
 
-    try {
-      const updatedList = await dataStore.getPages();
-      setExistingPages(updatedList);
-    } catch (err) {
-      setParseError(`Could not refresh the page list: ${err instanceof Error ? err.message : 'Unknown storage error'}`);
-    }
+    await loadExistingPages();
 
     setIsImporting(false);
     setImportSummary({
       completed: true,
-      added: addedCount,
-      updated: updatedCount,
-      skipped: skippedCount,
-      failed: failedCount
+      added,
+      updated,
+      skipped,
+      failed: failedItems.filter(f => f.title !== 'Media Library').length,
+      failedItems,
+      mediaRecovered,
+      mediaReused,
+      mediaMissing,
     });
   };
 
@@ -597,6 +658,44 @@ export const AdminPageImporter: React.FC = () => {
             </label>
           </div>
 
+          {/* Import options: status and media */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
+              <label htmlFor="wp-page-status-mode" className="text-xs font-bold text-slate-700 block">Publication status</label>
+              <select
+                id="wp-page-status-mode"
+                value={statusMode}
+                onChange={(e) => setStatusMode(e.target.value as ImportStatusMode)}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-blue bg-white"
+              >
+                <option value="draft">Import everything as drafts (recommended for pages)</option>
+                <option value="wordpress">Keep WordPress status</option>
+                <option value="published">Publish everything immediately</option>
+              </select>
+              <p className="text-[11px] text-slate-500">
+                {parseResult.pages.filter(willPublish).length} of {parseResult.pagesCount} pages will be visible on the live site after import.
+              </p>
+            </div>
+
+            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
+              <label className="inline-flex items-start gap-2 cursor-pointer text-xs font-semibold text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={copyMedia}
+                  disabled={!isSupabaseConfigured}
+                  onChange={(e) => setCopyMedia(e.target.checked)}
+                  className="rounded border-slate-300 text-brand-blue focus:ring-brand-blue w-4 h-4 mt-0.5"
+                />
+                <span>Copy WordPress images into the Media Library</span>
+              </label>
+              <p className="text-[11px] text-slate-500">
+                {isSupabaseConfigured
+                  ? 'Missing files are fetched from the original WordPress site (slyvester.havischools.com). Images that cannot be recovered keep their old address and are listed after the import.'
+                  : 'Available when the site is connected to Supabase.'}
+              </p>
+            </div>
+          </div>
+
           {/* Filter Bar */}
           <div className="flex flex-col md:flex-row items-center justify-between gap-4 pt-2">
             <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
@@ -721,8 +820,12 @@ export const AdminPageImporter: React.FC = () => {
                               >
                                 Duplicate
                               </span>
+                            ) : willPublish(p) ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800" title={`WordPress status: ${p.status}`}>
+                                Will Publish
+                              </span>
                             ) : (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700" title={`WordPress status: ${p.status}`}>
                                 Will Save as Draft
                               </span>
                             )}
@@ -831,7 +934,9 @@ export const AdminPageImporter: React.FC = () => {
                   ? 'No pages were saved. Review the error above and try again.'
                   : importHadNoChanges
                     ? 'No new pages were saved; the selected items were skipped as duplicates.'
-                    : 'Imported pages are saved as drafts. Open them in the Page Builder to publish or delete them.'}
+                    : statusMode === 'draft'
+                      ? 'Imported pages are saved as drafts. Open them in the Page Builder to publish or delete them.'
+                      : 'Imported pages are saved. Published pages are live now; drafts stay hidden until published.'}
               </p>
             </div>
           </div>
@@ -857,6 +962,36 @@ export const AdminPageImporter: React.FC = () => {
               <div className="text-[10px] text-slate-500 font-semibold uppercase mt-0.5">Failed</div>
             </div>
           </div>
+
+          {((importSummary.mediaRecovered || 0) + (importSummary.mediaReused || 0) + (importSummary.mediaMissing?.length || 0)) > 0 && (
+            <div className="text-xs text-slate-700 bg-white p-3 rounded-xl border border-slate-200">
+              <strong>Images:</strong> {importSummary.mediaRecovered || 0} copied to the Media Library
+              {(importSummary.mediaReused || 0) > 0 && <>, {importSummary.mediaReused} already there (reused)</>}
+              {(importSummary.mediaMissing?.length || 0) > 0 && <>, <span className="text-amber-700 font-semibold">{importSummary.mediaMissing!.length} could not be recovered</span></>}.
+            </div>
+          )}
+
+          {(importSummary.mediaMissing?.length || 0) > 0 && (
+            <details className="text-xs bg-amber-50 border border-amber-200 rounded-xl p-3">
+              <summary className="cursor-pointer font-bold text-amber-800">Images not recovered ({importSummary.mediaMissing!.length}) – these keep their original address</summary>
+              <ul className="mt-2 space-y-1 max-h-48 overflow-y-auto">
+                {importSummary.mediaMissing!.map(m => (
+                  <li key={m.url} className="break-all"><span className="font-mono">{m.url}</span> – {m.error}</li>
+                ))}
+              </ul>
+            </details>
+          )}
+
+          {(importSummary.failedItems?.length || 0) > 0 && (
+            <details open className="text-xs bg-rose-50 border border-rose-200 rounded-xl p-3">
+              <summary className="cursor-pointer font-bold text-rose-800">Items that were not saved ({importSummary.failedItems!.length})</summary>
+              <ul className="mt-2 space-y-1 max-h-48 overflow-y-auto">
+                {importSummary.failedItems!.map((f, i) => (
+                  <li key={i}><strong>{f.title}</strong>: {f.error}</li>
+                ))}
+              </ul>
+            </details>
+          )}
 
           <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-emerald-200/60">
             <button
@@ -922,7 +1057,7 @@ export const AdminPageImporter: React.FC = () => {
                 <div>·</div>
                 <div><strong>Word Count:</strong> {inspectingPage.word_count} words</div>
                 <div>·</div>
-                <div><strong>Imported status:</strong> Draft (source: {inspectingPage.status})</div>
+                <div><strong>Imported status:</strong> {willPublish(inspectingPage) ? 'Published' : 'Draft'} (WordPress: {inspectingPage.status})</div>
               </div>
 
               {/* Sections Breakdown */}

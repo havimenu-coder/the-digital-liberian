@@ -27,6 +27,7 @@ import {
   FileUp
 } from 'lucide-react';
 import { WordPressImportModal } from './components/WordPressImportModal';
+import { AdminToaster } from './components/adminNotify';
 import { supabase } from '../lib/supabase';
 
 export const AdminLayout: React.FC = () => {
@@ -243,6 +244,7 @@ export const AdminLayout: React.FC = () => {
 
         <div className="p-6 lg:p-10 max-w-7xl w-full mx-auto">
           <Outlet />
+          <AdminToaster />
         </div>
       </main>
 

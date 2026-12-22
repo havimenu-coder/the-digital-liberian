@@ -25,13 +25,24 @@ import {
   FileCode
 } from 'lucide-react';
 import { dataStore } from '../lib/storage';
+import { isSupabaseConfigured } from '../lib/supabase';
 import { BlogPost } from '../types';
 import { 
   parseWordPressWxr, 
   convertWxrPostToBlogPost, 
+  isWordPressPublished,
+  ImportStatusMode,
   WxrParseResult, 
   ParsedWxrPost 
 } from '../utils/wordpressXmlParser';
+import {
+  collectMediaUrls,
+  importWpMedia,
+  registerRecoveredMedia,
+  rewriteContent,
+  rewriteUrl,
+  MediaFailure
+} from '../lib/wpMediaImport';
 
 export const AdminBlogImporter: React.FC = () => {
   const [file, setFile] = useState<File | null>(null);
@@ -46,6 +57,8 @@ export const AdminBlogImporter: React.FC = () => {
   // Selection & Duplicate Controls
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [overwriteDuplicates, setOverwriteDuplicates] = useState(false);
+  const [statusMode, setStatusMode] = useState<ImportStatusMode>('wordpress');
+  const [copyMedia, setCopyMedia] = useState<boolean>(isSupabaseConfigured);
 
   // Filters & Search
   const [searchTerm, setSearchTerm] = useState('');
@@ -68,13 +81,32 @@ export const AdminBlogImporter: React.FC = () => {
     updated: number;
     skipped: number;
     failed: number;
+    failedItems: { title: string; error: string }[];
+    mediaRecovered: number;
+    mediaReused: number;
+    mediaMissing: MediaFailure[];
   } | null>(null);
+  const [existingLoadError, setExistingLoadError] = useState<string | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  const loadExistingPosts = async () => {
+    try {
+      setExistingPosts(await dataStore.getBlogPostsForImport());
+      setExistingLoadError(null);
+      return true;
+    } catch (err) {
+      setExistingLoadError(err instanceof Error ? err.message : 'Could not load existing articles.');
+      return false;
+    }
+  };
+
   useEffect(() => {
-    dataStore.getBlogPosts().then(setExistingPosts);
+    loadExistingPosts();
   }, []);
+
+  const willPublish = (p: ParsedWxrPost) =>
+    statusMode === 'published' || (statusMode === 'wordpress' && isWordPressPublished(p.status));
 
   // Handle Drag & Drop
   const handleDragOver = (e: React.DragEvent) => {
@@ -125,9 +157,14 @@ export const AdminBlogImporter: React.FC = () => {
   };
 
   // Analyze XML
-  const handleAnalyzeXml = () => {
+  const handleAnalyzeXml = async () => {
     if (!xmlContent) {
-      setParseError('Please select or upload a WordPress WXR XML file first.');
+      setParseError('Please select or upload a WordPress XML file first.');
+      return;
+    }
+    // Duplicate detection needs the real list of articles; never analyse against a failed read.
+    if (!(await loadExistingPosts())) {
+      setParseError('Could not load the existing articles, so duplicates cannot be detected. Check your connection and sign-in, then try again.');
       return;
     }
 
@@ -209,72 +246,88 @@ export const AdminBlogImporter: React.FC = () => {
 
     const postsToImport = parseResult.posts.filter(p => selectedIds.has(p.wp_id));
     if (postsToImport.length === 0) {
-      alert('Please select at least one blog post to import.');
+      setParseError('Please select at least one blog post to import.');
       return;
     }
 
     setIsImporting(true);
     setParseError(null);
-    setImportProgress({ current: 0, total: postsToImport.length, currentTitle: 'Preparing posts...' });
+    setImportSummary(null);
 
-    let addedCount = 0;
-    let updatedCount = 0;
-    let skippedCount = 0;
-    let failedCount = 0;
+    const failedItems: { title: string; error: string }[] = [];
+    let mediaRecovered = 0;
+    let mediaReused = 0;
+    let mediaMissing: MediaFailure[] = [];
 
+    // 1. Convert (keeps title, content, author, categories, tags, date, featured image)
     const convertedPosts: BlogPost[] = [];
-
-    // Process posts in sequence
-    for (let i = 0; i < postsToImport.length; i++) {
-      const wxrPost = postsToImport[i];
-      setImportProgress({
-        current: i + 1,
-        total: postsToImport.length,
-        currentTitle: wxrPost.title
-      });
-
+    postsToImport.forEach(wxrPost => {
       try {
-        const blogPost = convertWxrPostToBlogPost(wxrPost);
-        convertedPosts.push(blogPost);
+        convertedPosts.push(convertWxrPostToBlogPost(wxrPost, statusMode));
       } catch (err) {
-        failedCount++;
-        setParseError(`Failed to convert "${wxrPost.title}": ${err instanceof Error ? err.message : 'Unknown error'}`);
+        failedItems.push({ title: wxrPost.title, error: err instanceof Error ? err.message : 'Could not convert this post.' });
       }
+    });
 
-      // Small tick for smooth UI rendering
-      if (i % 5 === 0) {
-        await new Promise(r => setTimeout(r, 10));
+    // 2. Copy WordPress media into Supabase Storage and point the articles at the copies
+    if (copyMedia && isSupabaseConfigured && convertedPosts.length > 0) {
+      const urls = convertedPosts.flatMap(p => collectMediaUrls(p));
+      if (urls.length > 0) {
+        setImportProgress({ current: 0, total: urls.length, currentTitle: 'Copying images to the Media Library...' });
+        const report = await importWpMedia(urls, {
+          onProgress: (done, total, url) =>
+            setImportProgress({ current: done, total, currentTitle: `Copying images: ${decodeURIComponent(url.split('/').pop() || url)}` }),
+        });
+        convertedPosts.forEach(p => {
+          p.content = rewriteContent(p.content, report.map);
+          p.featured_image = rewriteUrl(p.featured_image, report.map) || '';
+        });
+        mediaRecovered = report.recovered.filter(r => !r.reused).length;
+        mediaReused = report.recovered.filter(r => r.reused).length;
+        mediaMissing = report.failed;
+        try {
+          await registerRecoveredMedia(report.recovered, dataStore);
+        } catch (err) {
+          failedItems.push({
+            title: 'Media Library',
+            error: `Images were copied but could not be listed in the Media Library: ${err instanceof Error ? err.message : 'unknown error'}`,
+          });
+        }
       }
     }
 
-    // Save batch into website database
+    // 3. Save articles (duplicates are matched by WordPress ID, original link or slug)
+    let added = 0, updated = 0, skipped = 0;
     if (convertedPosts.length > 0) {
+      setImportProgress({ current: 0, total: convertedPosts.length, currentTitle: 'Saving articles...' });
       try {
-        const res = await dataStore.saveBlogPostsBatch(convertedPosts, overwriteDuplicates);
-        addedCount = res.added;
-        updatedCount = res.updated;
-        skippedCount = res.skipped;
+        const res = await dataStore.saveBlogPostsBatch(convertedPosts, overwriteDuplicates, (done, total, title) =>
+          setImportProgress({ current: done, total, currentTitle: title || 'Saving articles...' })
+        );
+        added = res.added;
+        updated = res.updated;
+        skipped = res.skipped;
+        failedItems.push(...res.failed);
       } catch (err) {
-        failedCount += convertedPosts.length;
-        setParseError(`Could not save imported posts: ${err instanceof Error ? err.message : 'Unknown storage error'}`);
+        const message = err instanceof Error ? err.message : 'Unknown storage error';
+        convertedPosts.forEach(p => failedItems.push({ title: p.title, error: message }));
+        setParseError(`Could not save imported posts: ${message}`);
       }
     }
 
-    // Refresh existing posts
-    try {
-      const updatedList = await dataStore.getBlogPosts();
-      setExistingPosts(updatedList);
-    } catch (err) {
-      setParseError(`Could not refresh the blog list: ${err instanceof Error ? err.message : 'Unknown storage error'}`);
-    }
+    await loadExistingPosts();
 
     setIsImporting(false);
     setImportSummary({
       completed: true,
-      added: addedCount,
-      updated: updatedCount,
-      skipped: skippedCount,
-      failed: failedCount
+      added,
+      updated,
+      skipped,
+      failed: failedItems.filter(f => f.title !== 'Media Library').length,
+      failedItems,
+      mediaRecovered,
+      mediaReused,
+      mediaMissing,
     });
   };
 
@@ -373,11 +426,18 @@ export const AdminBlogImporter: React.FC = () => {
           </button>
         </div>
 
+        {existingLoadError && !parseError && (
+          <div className="p-4 bg-amber-50 border border-amber-200 rounded-xl text-xs text-amber-800 flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-600 flex-shrink-0 mt-0.5" />
+            <div>Existing articles could not be loaded ({existingLoadError}). Duplicate detection will retry when you analyse the file.</div>
+          </div>
+        )}
+
         {parseError && (
           <div className="p-4 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-700 flex items-start gap-3">
             <AlertCircle className="w-5 h-5 text-rose-600 flex-shrink-0 mt-0.5" />
             <div className="space-y-1">
-              <div className="font-bold text-rose-800">XML Error</div>
+              <div className="font-bold text-rose-800">Import problem</div>
               <div>{parseError}</div>
             </div>
           </div>
@@ -469,6 +529,44 @@ export const AdminBlogImporter: React.FC = () => {
               />
               <span>Overwrite / Update existing posts if duplicate</span>
             </label>
+          </div>
+
+          {/* Import options: status and media */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
+              <label htmlFor="wp-status-mode" className="text-xs font-bold text-slate-700 block">Publication status</label>
+              <select
+                id="wp-status-mode"
+                value={statusMode}
+                onChange={(e) => setStatusMode(e.target.value as ImportStatusMode)}
+                className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg outline-none focus:ring-2 focus:ring-brand-blue bg-white"
+              >
+                <option value="wordpress">Keep WordPress status (published stays published, drafts stay drafts)</option>
+                <option value="draft">Import everything as drafts (review before publishing)</option>
+                <option value="published">Publish everything immediately</option>
+              </select>
+              <p className="text-[11px] text-slate-500">
+                {parseResult.posts.filter(willPublish).length} of {parseResult.postsCount} posts will be visible on the live site after import.
+              </p>
+            </div>
+
+            <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
+              <label className="inline-flex items-start gap-2 cursor-pointer text-xs font-semibold text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={copyMedia}
+                  disabled={!isSupabaseConfigured}
+                  onChange={(e) => setCopyMedia(e.target.checked)}
+                  className="rounded border-slate-300 text-brand-blue focus:ring-brand-blue w-4 h-4 mt-0.5"
+                />
+                <span>Copy WordPress images into the Media Library</span>
+              </label>
+              <p className="text-[11px] text-slate-500">
+                {isSupabaseConfigured
+                  ? 'Images are copied to Supabase Storage. Missing files are fetched from the original WordPress site (slyvester.havischools.com). Images that cannot be recovered keep their old address and are listed after the import.'
+                  : 'Available when the site is connected to Supabase.'}
+              </p>
+            </div>
           </div>
 
           {/* Filtering Bar */}
@@ -606,6 +704,11 @@ export const AdminBlogImporter: React.FC = () => {
                             <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[10px]">
                               {p.categories[0] || 'General'}
                             </span>
+                            {p.categories.length > 1 && (
+                              <span className="ml-1 text-[10px] text-slate-400" title={p.categories.slice(1).join(', ')}>
+                                +{p.categories.length - 1}
+                              </span>
+                            )}
                           </td>
                           <td className="p-3 whitespace-nowrap">
                             {p.is_duplicate ? (
@@ -615,9 +718,13 @@ export const AdminBlogImporter: React.FC = () => {
                               >
                                 Duplicate
                               </span>
-                            ) : (
-                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">
+                            ) : willPublish(p) ? (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800" title={`WordPress status: ${p.status}`}>
                                 Will Publish
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-slate-200 text-slate-700" title={`WordPress status: ${p.status}`}>
+                                Draft
                               </span>
                             )}
                           </td>
@@ -719,10 +826,12 @@ export const AdminBlogImporter: React.FC = () => {
                   </h3>
                   <p className={`text-xs ${importFailed ? 'text-rose-800' : 'text-emerald-800'}`}>
                     {importFailed
-                      ? 'No posts were saved. Review the error above and try again.'
+                      ? 'No posts were saved. Review the errors below and try again.'
                       : importHadNoChanges
                         ? 'No new posts were saved; the selected items were skipped as duplicates.'
-                        : 'New imported blog posts are published on The Digital Librarian site.'}
+                        : statusMode === 'draft'
+                          ? 'Imported posts were saved as drafts. Publish them from the Blog CMS when ready.'
+                          : 'Imported posts are saved. Published posts are live on the site now; drafts stay hidden until published.'}
                   </p>
                 </div>
               </div>
@@ -748,6 +857,36 @@ export const AdminBlogImporter: React.FC = () => {
                   <div className="text-[10px] text-slate-500 font-semibold uppercase mt-0.5">Failed</div>
                 </div>
               </div>
+
+              {(importSummary.mediaRecovered + importSummary.mediaReused + importSummary.mediaMissing.length) > 0 && (
+                <div className="text-xs text-slate-700 bg-white p-3 rounded-xl border border-slate-200">
+                  <strong>Images:</strong> {importSummary.mediaRecovered} copied to the Media Library
+                  {importSummary.mediaReused > 0 && <>, {importSummary.mediaReused} already there (reused)</>}
+                  {importSummary.mediaMissing.length > 0 && <>, <span className="text-amber-700 font-semibold">{importSummary.mediaMissing.length} could not be recovered</span></>}.
+                </div>
+              )}
+
+              {importSummary.mediaMissing.length > 0 && (
+                <details className="text-xs bg-amber-50 border border-amber-200 rounded-xl p-3">
+                  <summary className="cursor-pointer font-bold text-amber-800">Images not recovered ({importSummary.mediaMissing.length}) – these keep their original address</summary>
+                  <ul className="mt-2 space-y-1 max-h-48 overflow-y-auto">
+                    {importSummary.mediaMissing.map(m => (
+                      <li key={m.url} className="break-all"><span className="font-mono">{m.url}</span> – {m.error}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+
+              {importSummary.failedItems.length > 0 && (
+                <details open className="text-xs bg-rose-50 border border-rose-200 rounded-xl p-3">
+                  <summary className="cursor-pointer font-bold text-rose-800">Items that were not saved ({importSummary.failedItems.length})</summary>
+                  <ul className="mt-2 space-y-1 max-h-48 overflow-y-auto">
+                    {importSummary.failedItems.map((f, i) => (
+                      <li key={i}><strong>{f.title}</strong>: {f.error}</li>
+                    ))}
+                  </ul>
+                </details>
+              )}
 
               <div className="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-emerald-200/60">
                 <button
@@ -816,10 +955,16 @@ export const AdminBlogImporter: React.FC = () => {
                 <div>·</div>
                 <div><strong>Word Count:</strong> {inspectingPost.word_count} words ({inspectingPost.reading_time})</div>
                 <div>·</div>
-                <div><strong>Imported status:</strong> Published (source: {inspectingPost.status})</div>
+                <div><strong>Imported status:</strong> {willPublish(inspectingPost) ? 'Published' : 'Draft'} (WordPress: {inspectingPost.status})</div>
+                <div>·</div>
+                <div><strong>Author:</strong> {inspectingPost.author}</div>
+                {inspectingPost.categories.length > 1 && (<><div>·</div><div><strong>Categories:</strong> {inspectingPost.categories.join(', ')}</div></>)}
               </div>
 
               {/* Featured Image */}
+              {!inspectingPost.featured_image && (
+                <div className="text-xs text-slate-500 italic">No featured image in WordPress.</div>
+              )}
               {inspectingPost.featured_image && (
                 <div className="aspect-video max-h-64 rounded-xl overflow-hidden border border-slate-200">
                   <img

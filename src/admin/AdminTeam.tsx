@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Edit, Trash2, Save, X, Users } from 'lucide-react';
 import { dataStore } from '../lib/storage';
+import { adminSave } from './components/adminNotify';
 import { TeamMember } from '../types';
 import { ImageUploadField } from './components/ImageUploadField';
 
@@ -19,7 +20,7 @@ export const AdminTeam: React.FC = () => {
 
   const handleCreateNew = () => {
     const newM: TeamMember = {
-      id: 'team-' + Date.now(),
+      id: crypto.randomUUID(),
       name: 'Team Member Name',
       role: 'Coordinator / Role Title',
       organization: 'The Digital Librarian',
@@ -35,14 +36,14 @@ export const AdminTeam: React.FC = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingMember) return;
-    await dataStore.saveTeamMember(editingMember);
+    if (!(await adminSave(() => dataStore.saveTeamMember(editingMember), 'Team member saved'))) return;
     await loadTeam();
     setEditingMember(null);
   };
 
   const handleDelete = async (id: string) => {
     if (confirm('Delete this team member?')) {
-      await dataStore.deleteTeamMember(id);
+      if (!(await adminSave(() => dataStore.deleteTeamMember(id), 'Team member deleted'))) return;
       await loadTeam();
     }
   };

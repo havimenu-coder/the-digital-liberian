@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Edit, Trash2, Save, X, Check, ArrowRight } from 'lucide-react';
 import { dataStore } from '../lib/storage';
+import { adminSave } from './components/adminNotify';
 import { Service } from '../types';
 
 export const AdminServices: React.FC = () => {
@@ -18,7 +19,7 @@ export const AdminServices: React.FC = () => {
 
   const handleCreateNew = () => {
     const newSvc: Service = {
-      id: 'service-' + Date.now(),
+      id: crypto.randomUUID(),
       title: 'New Service Title',
       slug: 'new-service-' + Math.floor(Math.random() * 1000),
       short_description: 'Brief overview of this professional service.',
@@ -36,14 +37,14 @@ export const AdminServices: React.FC = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingService) return;
-    await dataStore.saveService(editingService);
+    if (!(await adminSave(() => dataStore.saveService(editingService), 'Service saved'))) return;
     await loadServices();
     setEditingService(null);
   };
 
   const handleDelete = async (id: string) => {
     if (confirm('Delete this service?')) {
-      await dataStore.deleteService(id);
+      if (!(await adminSave(() => dataStore.deleteService(id), 'Service deleted'))) return;
       await loadServices();
     }
   };

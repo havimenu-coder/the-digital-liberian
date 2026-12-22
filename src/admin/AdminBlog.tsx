@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Edit, Trash2, Save, X, Calendar, Clock, Eye, Globe, FileUp } from 'lucide-react';
 import { dataStore } from '../lib/storage';
+import { adminSave } from './components/adminNotify';
 import { BlogPost } from '../types';
 import { ImageUploadField } from './components/ImageUploadField';
 import { YouTubeInputField } from './components/YouTubeInputField';
@@ -20,7 +21,7 @@ export const AdminBlog: React.FC = () => {
   const handleApplyImportedBlog = (imported: WordPressImportedItem) => {
     if (!editingPost) {
       const newPost: BlogPost = {
-        id: 'post-' + Date.now(),
+        id: crypto.randomUUID(),
         title: imported.title,
         slug: imported.slug,
         excerpt: imported.excerpt || 'Imported article from WordPress.',
@@ -58,7 +59,7 @@ export const AdminBlog: React.FC = () => {
 
   const handleCreateNew = () => {
     const newPost: BlogPost = {
-      id: 'post-' + Date.now(),
+      id: crypto.randomUUID(),
       title: 'New Article Title',
       slug: 'new-article-' + Math.floor(Math.random() * 1000),
       excerpt: 'Short summary of the article for blog feeds and preview cards.',
@@ -80,14 +81,14 @@ export const AdminBlog: React.FC = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingPost) return;
-    await dataStore.saveBlogPost(editingPost);
+    if (!(await adminSave(() => dataStore.saveBlogPost(editingPost), 'Article saved'))) return;
     await loadPosts();
     setEditingPost(null);
   };
 
   const handleDelete = async (id: string) => {
     if (confirm('Delete this article?')) {
-      await dataStore.deleteBlogPost(id);
+      if (!(await adminSave(() => dataStore.deleteBlogPost(id), 'Article deleted'))) return;
       await loadPosts();
     }
   };

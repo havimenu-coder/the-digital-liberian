@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Save, Sparkles, Check, Image as ImageIcon } from 'lucide-react';
 import { dataStore } from '../lib/storage';
+import { adminSave } from './components/adminNotify';
 import { HomepageData } from '../types';
 import { ImageUploadField } from './components/ImageUploadField';
 import { YouTubeInputField } from './components/YouTubeInputField';
@@ -19,7 +20,7 @@ export const AdminHomepage: React.FC = () => {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    await dataStore.updateHomepageData(data);
+    if (!(await adminSave(() => dataStore.updateHomepageData(data), 'Homepage data saved'))) return;
     setIsSaved(true);
     setTimeout(() => setIsSaved(false), 3000);
   };

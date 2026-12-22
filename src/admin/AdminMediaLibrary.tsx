@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Upload, Copy, Check, Trash2, Search, File, Image as ImageIcon, Video, FileText } from 'lucide-react';
 import { dataStore } from '../lib/storage';
+import { adminSave, notify } from './components/adminNotify';
 import { MediaItem } from '../types';
 import { supabase, isSupabaseConfigured } from '../lib/supabase';
 
@@ -35,11 +36,10 @@ export const AdminMediaLibrary: React.FC = () => {
         const fileExt = file.name.split('.').pop();
         const fileName = `${Date.now()}-${Math.random().toString(36).substring(2, 7)}.${fileExt}`;
         const { error: uploadError } = await supabase.storage.from('media').upload(fileName, file);
-
-        if (!uploadError) {
-          const { data: publicUrlData } = supabase.storage.from('media').getPublicUrl(fileName);
-          fileUrl = publicUrlData.publicUrl;
-        }
+        // Never fall back to storing the whole file as text in the database: report the failure.
+        if (uploadError) throw new Error(`Upload failed: ${uploadError.message}`);
+        const { data: publicUrlData } = supabase.storage.from('media').getPublicUrl(fileName);
+        fileUrl = publicUrlData.publicUrl;
       }
 
       // If local or fallback, convert to base64 data URL
@@ -60,7 +60,7 @@ export const AdminMediaLibrary: React.FC = () => {
             : 'document';
 
       const newItem: MediaItem = {
-        id: 'med-' + Date.now(),
+        id: crypto.randomUUID(),
         title: file.name.split('.')[0],
         file_name: file.name,
         file_url: fileUrl,
@@ -73,7 +73,7 @@ export const AdminMediaLibrary: React.FC = () => {
       await loadMedia();
     } catch (err) {
       console.error('File upload error', err);
-      alert('Failed to upload file. Please try again.');
+      notify('error', err instanceof Error ? err.message : 'Failed to upload file. Please try again.');
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -88,7 +88,7 @@ export const AdminMediaLibrary: React.FC = () => {
 
   const handleDelete = async (id: string) => {
     if (confirm('Delete this media item?')) {
-      await dataStore.deleteMediaItem(id);
+      if (!(await adminSave(() => dataStore.deleteMediaItem(id), 'Media item deleted'))) return;
       await loadMedia();
     }
   };

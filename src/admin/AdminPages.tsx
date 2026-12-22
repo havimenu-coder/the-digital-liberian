@@ -19,6 +19,7 @@ import {
   FileUp
 } from 'lucide-react';
 import { dataStore } from '../lib/storage';
+import { adminSave, notify } from './components/adminNotify';
 import { Page, PageSection, SectionType } from '../types';
 import { ImageUploadField } from './components/ImageUploadField';
 import { YouTubeInputField } from './components/YouTubeInputField';
@@ -35,7 +36,7 @@ export const AdminPages: React.FC = () => {
   const handleApplyImportedPage = (imported: WordPressImportedItem) => {
     if (!editingPage) {
       const newPage: Page = {
-        id: 'page-' + Date.now(),
+        id: crypto.randomUUID(),
         title: imported.title,
         slug: imported.slug,
         published: false,
@@ -76,7 +77,7 @@ export const AdminPages: React.FC = () => {
 
   const handleCreateNew = () => {
     const newPage: Page = {
-      id: 'page-' + Date.now(),
+      id: crypto.randomUUID(),
       title: 'New Page',
       slug: 'new-page-' + Math.floor(Math.random() * 1000),
       published: false,
@@ -84,7 +85,7 @@ export const AdminPages: React.FC = () => {
       seo_description: 'Discover practical solutions and learning resources from The Digital Librarian.',
       sections: [
         {
-          id: 'sec-' + Date.now(),
+          id: crypto.randomUUID(),
           type: 'hero',
           order: 1,
           data: {
@@ -96,7 +97,7 @@ export const AdminPages: React.FC = () => {
           }
         },
         {
-          id: 'sec-' + (Date.now() + 1),
+          id: crypto.randomUUID(),
           type: 'text_block',
           order: 2,
           data: {
@@ -105,13 +106,13 @@ export const AdminPages: React.FC = () => {
           }
         },
         {
-          id: 'sec-' + (Date.now() + 2),
+          id: crypto.randomUUID(),
           type: 'services_grid',
           order: 3,
           data: {}
         },
         {
-          id: 'sec-' + (Date.now() + 3),
+          id: crypto.randomUUID(),
           type: 'cta_banner',
           order: 4,
           data: {}
@@ -128,10 +129,10 @@ export const AdminPages: React.FC = () => {
     try {
       await dataStore.savePage(editingPage);
       await loadPages();
-      alert('Page saved successfully!');
+      notify('success', 'Page saved');
       setEditingPage(null);
     } catch (error) {
-      alert(`Failed to save page: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      notify('error', error instanceof Error ? error.message : 'Failed to save page.');
     }
   };
 
@@ -140,8 +141,9 @@ export const AdminPages: React.FC = () => {
     try {
       await dataStore.deletePage(id);
       await loadPages();
+      notify('success', 'Page deleted');
     } catch (error) {
-      alert(`Failed to delete page: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      notify('error', error instanceof Error ? error.message : 'Failed to delete page.');
     }
   };
 
@@ -150,22 +152,23 @@ export const AdminPages: React.FC = () => {
     try {
       await dataStore.savePage({ ...page, published: true });
       await loadPages();
+      notify('success', `"${page.title}" is now published at /${page.slug}`);
     } catch (error) {
-      alert(`Failed to publish page: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      notify('error', error instanceof Error ? error.message : 'Failed to publish page.');
     }
   };
 
   const handleDuplicatePage = async (page: Page) => {
     const dup: Page = {
       ...page,
-      id: 'page-' + Date.now(),
+      id: crypto.randomUUID(),
       title: page.title + ' (Copy)',
       slug: page.slug + '-copy-' + Math.floor(Math.random() * 100),
       published: false,
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString()
     };
-    await dataStore.savePage(dup);
+    if (!(await adminSave(() => dataStore.savePage(dup), `Copy created: "${dup.title}" (draft)`))) return;
     await loadPages();
   };
 
@@ -173,7 +176,7 @@ export const AdminPages: React.FC = () => {
   const handleAddSection = (type: SectionType) => {
     if (!editingPage) return;
     const newSection: PageSection = {
-      id: 'sec-' + Date.now(),
+      id: crypto.randomUUID(),
       type,
       order: editingPage.sections.length + 1,
       data: getDefaultSectionData(type)

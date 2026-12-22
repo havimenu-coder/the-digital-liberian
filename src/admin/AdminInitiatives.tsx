@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Edit, Trash2, Award, Star, Globe } from 'lucide-react';
 import { dataStore } from '../lib/storage';
+import { adminSave } from './components/adminNotify';
 import { Initiative, Honoree } from '../types';
 import { ImageUploadField } from './components/ImageUploadField';
 
@@ -24,7 +25,7 @@ export const AdminInitiatives: React.FC = () => {
 
   const handleCreateHonoree = () => {
     const newH: Honoree = {
-      id: 'hon-' + Date.now(),
+      id: crypto.randomUUID(),
       name: 'Dr. New Honoree',
       month: 'October',
       year: 2026,
@@ -41,14 +42,14 @@ export const AdminInitiatives: React.FC = () => {
   const handleSaveHonoree = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingHonoree) return;
-    await dataStore.saveHonoree(editingHonoree);
+    if (!(await adminSave(() => dataStore.saveHonoree(editingHonoree), 'Honoree saved'))) return;
     await loadData();
     setEditingHonoree(null);
   };
 
   const handleDeleteHonoree = async (id: string) => {
     if (confirm('Delete this honoree?')) {
-      await dataStore.deleteHonoree(id);
+      if (!(await adminSave(() => dataStore.deleteHonoree(id), 'Honoree deleted'))) return;
       await loadData();
     }
   };

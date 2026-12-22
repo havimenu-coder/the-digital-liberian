@@ -85,14 +85,20 @@ export const BlogListPage: React.FC = () => {
             >
               <div>
                 <div className="h-48 bg-slate-100 overflow-hidden relative">
-                  <img
-                    src={post.featured_image}
-                    alt={post.title}
-                    className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    onError={(e) => {
-                      (e.target as HTMLElement).style.display = 'none';
-                    }}
-                  />
+                  {post.featured_image ? (
+                    <img
+                      src={post.featured_image}
+                      alt={post.title}
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      onError={(e) => {
+                        (e.target as HTMLElement).style.display = 'none';
+                      }}
+                    />
+                  ) : (
+                    <div className="w-full h-full bg-gradient-to-br from-brand-dark to-brand-blue flex items-center justify-center" aria-hidden="true">
+                      <span className="font-serif text-white/80 text-sm font-bold px-6 text-center line-clamp-3">{post.title}</span>
+                    </div>
+                  )}
                   <div className="absolute top-3 left-3 bg-brand-dark/90 text-white text-[10px] font-bold uppercase tracking-wider px-2.5 py-1 rounded">
                     {post.category}
                   </div>

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Download, Trash2, Search, Filter, Inbox, CheckCircle, Eye, X } from 'lucide-react';
 import { dataStore } from '../lib/storage';
+import { adminSave } from './components/adminNotify';
 import { FormSubmission } from '../types';
 
 export const AdminSubmissions: React.FC = () => {
@@ -20,7 +21,7 @@ export const AdminSubmissions: React.FC = () => {
 
   const handleDelete = async (id: string) => {
     if (confirm('Delete this submission?')) {
-      await dataStore.deleteSubmission(id);
+      if (!(await adminSave(() => dataStore.deleteSubmission(id), 'Submission deleted'))) return;
       await loadSubmissions();
     }
   };

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Edit, Trash2, Save, X, Star } from 'lucide-react';
 import { dataStore } from '../lib/storage';
+import { adminSave } from './components/adminNotify';
 import { Testimonial } from '../types';
 import { ImageUploadField } from './components/ImageUploadField';
 
@@ -19,7 +20,7 @@ export const AdminTestimonials: React.FC = () => {
 
   const handleCreateNew = () => {
     const newT: Testimonial = {
-      id: 'test-' + Date.now(),
+      id: crypto.randomUUID(),
       name: 'Client / Colleague Name',
       role: 'Director of Academic Planning',
       organization: 'University / Institution',
@@ -34,14 +35,14 @@ export const AdminTestimonials: React.FC = () => {
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editing) return;
-    await dataStore.saveTestimonial(editing);
+    if (!(await adminSave(() => dataStore.saveTestimonial(editing), 'Testimonial saved'))) return;
     await loadTestimonials();
     setEditing(null);
   };
 
   const handleDelete = async (id: string) => {
     if (confirm('Delete this testimonial?')) {
-      await dataStore.deleteTestimonial(id);
+      if (!(await adminSave(() => dataStore.deleteTestimonial(id), 'Testimonial deleted'))) return;
       await loadTestimonials();
     }
   };

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Plus, Trash2, ArrowUp, ArrowDown, Save, ExternalLink, ChevronRight, Check } from 'lucide-react';
 import { dataStore } from '../lib/storage';
+import { adminSave } from './components/adminNotify';
 import { NavigationItem } from '../types';
 
 export const AdminNavigation: React.FC = () => {
@@ -12,14 +13,14 @@ export const AdminNavigation: React.FC = () => {
   }, []);
 
   const handleSave = async () => {
-    await dataStore.updateNavigation(items);
+    if (!(await adminSave(() => dataStore.updateNavigation(items), 'Navigation saved'))) return;
     setIsSaved(true);
     setTimeout(() => setIsSaved(false), 3000);
   };
 
   const handleAddItem = () => {
     const newItem: NavigationItem = {
-      id: 'nav-' + Date.now(),
+      id: crypto.randomUUID(),
       label: 'New Link',
       url: '/new-page',
       order: items.length + 1,
@@ -53,7 +54,7 @@ export const AdminNavigation: React.FC = () => {
           children: [
             ...children,
             {
-              id: 'sub-' + Date.now(),
+              id: crypto.randomUUID(),
               label: 'Submenu Link',
               url: '/solutions',
               order: children.length + 1,
