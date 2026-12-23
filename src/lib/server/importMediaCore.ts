@@ -83,6 +83,21 @@ export function isAllowedWpUploadUrl(raw: string): boolean {
   return path.startsWith(UPLOADS_PREFIX) && !path.includes('..') && !path.includes('\\');
 }
 
+/**
+ * Internet Archive copies of upload files, as the last fallback when a file exists neither
+ * on the site nor on the mirror. Only raw ("id_") archive copies of allowed upload URLs.
+ */
+const ARCHIVE_PREFIX = /^https:\/\/web\.archive\.org\/web\/(\d{1,14})id_\/(https?:\/\/.+)$/i;
+
+/** The original upload URL inside an Internet Archive address, or null if it is not one we accept. */
+export function archivedOriginal(raw: string): string | null {
+  const m = ARCHIVE_PREFIX.exec(String(raw || ''));
+  return m && isAllowedWpUploadUrl(m[2]) ? m[2] : null;
+}
+
+/** An allowed upload URL, or an Internet Archive raw copy of one. */
+export const isAllowedSource = (raw: string) => isAllowedWpUploadUrl(raw) || archivedOriginal(raw) !== null;
+
 /** Strips WordPress's generated size suffix: photo-300x200.jpg -> photo.jpg */
 export function originalSizePath(path: string): string {
   return path.replace(/-\d{2,5}x\d{2,5}(\.[a-z0-9]+)$/i, '$1');
@@ -106,12 +121,17 @@ export function candidateUrls(raw: string): string[] {
       if (!out.includes(candidate)) out.push(candidate);
     }
   }
+  // Last resort: the Internet Archive's copy from the old live site (it redirects to the
+  // nearest capture). Only for files of the old site, exact size first, then full size.
+  if (u.hostname.toLowerCase() !== MIRROR_HOST) {
+    for (const p of paths) out.push(`https://web.archive.org/web/2id_/https://${PRIMARY_HOSTS[1]}${p}`);
+  }
   return out;
 }
 
 /** Storage object path: wp-media/<yyyy>/<mm>/<safe-file-name>, stable per source file. */
 export function storagePathFor(sourceUrl: string): string {
-  const path = decodeURIComponent(new URL(sourceUrl).pathname).slice(UPLOADS_PREFIX.length);
+  const path = decodeURIComponent(new URL(archivedOriginal(sourceUrl) ?? sourceUrl).pathname).slice(UPLOADS_PREFIX.length);
   const parts = path.split('/').filter(Boolean);
   const file = parts.pop() || 'file';
   const safeFile = file
@@ -172,7 +192,7 @@ async function fetchVerified(url: string, env: ImportMediaEnv): Promise<Fetched 
       const next = res.headers.get('location');
       if (!next) return `redirect without a location (${res.status})`;
       const resolved = new URL(next, current).toString();
-      if (!isAllowedWpUploadUrl(resolved)) return 'redirected to an address outside the allowed WordPress hosts';
+      if (!isAllowedSource(resolved)) return 'redirected to an address outside the allowed WordPress hosts';
       current = resolved;
       continue;
     }

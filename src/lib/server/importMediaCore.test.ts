@@ -3,6 +3,7 @@ import {
   handleImportMedia,
   candidateUrls,
   isAllowedWpUploadUrl,
+  archivedOriginal,
   storagePathFor,
   sniffMatches,
   originalSizePath,
@@ -65,6 +66,8 @@ describe('URL rules', () => {
       'https://slyvester.havischools.com/wp-content/uploads/2021/03/photo-300x200.jpg',
       'https://www.thedigital-librarian.com/wp-content/uploads/2021/03/photo.jpg',
       'https://slyvester.havischools.com/wp-content/uploads/2021/03/photo.jpg',
+      'https://web.archive.org/web/2id_/https://thedigital-librarian.com/wp-content/uploads/2021/03/photo-300x200.jpg',
+      'https://web.archive.org/web/2id_/https://thedigital-librarian.com/wp-content/uploads/2021/03/photo.jpg',
     ]);
   });
 
@@ -212,5 +215,40 @@ describe('handleImportMedia', () => {
     const f = fakeFetch({});
     const res = await handleImportMedia({ authorization: 'Bearer t', body: { url: live } }, { supabaseUrl: '', supabaseKey: '', fetchImpl: f.impl });
     expect(res.status).toBe(500);
+  });
+
+  it('falls back to the Internet Archive copy when the site and the mirror both lack the file', async () => {
+    const f = fakeFetch({
+      [`${SUPA}/auth/v1/user`]: adminAuth,
+      [live]: { status: 200, headers: { 'content-type': 'text/html' }, body: HTML },
+      ['https://web.archive.org/web/2id_/https://thedigital-librarian.com/wp-content/uploads/2021/03/a.png']:
+        { status: 302, headers: { location: 'https://web.archive.org/web/20250312101010id_/https://thedigital-librarian.com/wp-content/uploads/2021/03/a.png' } },
+      ['https://web.archive.org/web/20250312101010id_/https://thedigital-librarian.com/wp-content/uploads/2021/03/a.png']:
+        { status: 200, headers: { 'content-type': 'image/png' }, body: PNG },
+      [uploadUrl('wp-media/2021/03/a.png')]: { status: 200, body: {} },
+    });
+    const res = await run(f.impl, live);
+    // stored under the ORIGINAL upload path, so later imports reuse it (no duplicates)
+    expect(res.body).toMatchObject({ ok: true, path: 'wp-media/2021/03/a.png' });
+    expect((res.body as any).source).toMatch(/^https:\/\/web\.archive\.org\/web\/20250312101010id_\//);
+  });
+
+  it('refuses Archive redirects that leave the allowed upload files', async () => {
+    const f = fakeFetch({
+      [`${SUPA}/auth/v1/user`]: adminAuth,
+      ['https://web.archive.org/web/2id_/https://thedigital-librarian.com/wp-content/uploads/2021/03/a.png']:
+        { status: 302, headers: { location: 'https://web.archive.org/web/2025id_/https://evil.example/a.png' } },
+    });
+    const res = await run(f.impl, live);
+    expect(res.status).toBe(404);
+    expect(f.calls.some(c => c.url.includes('evil.example'))).toBe(false);
+  });
+
+  it('only accepts raw Archive copies of allowed upload URLs', () => {
+    expect(archivedOriginal('https://web.archive.org/web/20250101id_/https://thedigital-librarian.com/wp-content/uploads/2025/01/x.png'))
+      .toBe('https://thedigital-librarian.com/wp-content/uploads/2025/01/x.png');
+    expect(archivedOriginal('https://web.archive.org/web/20250101/https://thedigital-librarian.com/wp-content/uploads/x.png')).toBeNull(); // not raw
+    expect(archivedOriginal('https://web.archive.org/web/20250101id_/https://evil.example/wp-content/uploads/x.png')).toBeNull();
+    expect(archivedOriginal('https://web.archive.org/web/20250101id_/https://thedigital-librarian.com/wp-admin/x.png')).toBeNull();
   });
 });
