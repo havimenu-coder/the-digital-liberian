@@ -49,3 +49,28 @@ Lost files were checked on the old site and in the Internet Archive; none has a 
 | Old URL | Target | Status |
 |---|---|---|
 | `/responsible-ai-workshop-resourc/` | `/responsible-ai-resources` | Seeded **switched off**. Switch it on in Admin → Redirects after `/responsible-ai-resources` is published. |
+
+## D. Owner decisions (23 December 2026)
+
+| Page | Decision | How |
+|---|---|---|
+| `/fake-google-my-library-page/` | Redirect → `/exclusiveaiwebinar` | `supabase/seed/20261223000002_campaign_redirects.sql`, added **switched off** |
+| `/nasarawa-exclusive-ai-webinar-copy/` | Redirect → `/exclusiveaiwebinar` | same file, switched off |
+| `/lome-resources/` | Redirect → `/lome` | same file, switched off |
+| `/m2ait-resource/`, `/m2ait-resources/` | Redirect → `/aimreg` | same file, switched off |
+| `/aim-resources/` | Unavailable (404) until the PDFs are recovered | nothing added |
+| `/newsletter/` | 404 | nothing added |
+| `/collections/` | Restore as a private draft | `import-files/wordpress-2-more-pages-collections-multimedia.xml` (224 words, 4 of 4 images) |
+| `/multimedia/` | Restore as a private draft | same file (189 words, 15 of 15 images) |
+
+The redirects are switched on in Admin → Redirects **only after** their destination page is published, so visitors are never sent to a "not found" page.
+
+The separate seed was tested on a local database copy (6/6 checks):
+- it refuses to run before the Stage 1 migration
+- it adds 5 redirects, all off and invisible to visitors
+- a re-run adds nothing
+- the 24 Stage 1 redirects are untouched
+- its rollback removes only these five
+
+The two extra pages were dry-run through the importer: content kept, old menu removed, 19 of 19 images recoverable.
+
