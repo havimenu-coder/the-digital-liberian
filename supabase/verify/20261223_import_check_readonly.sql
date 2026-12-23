@@ -4,7 +4,7 @@
 -- SELECT only; changes nothing. Paste the full result back for review.
 -- Expected: 49 imported articles, all drafts, no duplicates; the 2 articles that existed
 -- before the import unchanged (same fingerprint as the 22 Dec baseline); no embedded
--- (data:) images left; up to 10 campaign pages imported as drafts.
+-- (data:) images left; 12 campaign pages imported as drafts; 29 redirects (23 active).
 -- =============================================================================
 
 SELECT '1. imported articles' AS check_name,
@@ -64,11 +64,38 @@ SELECT '10. Storage files under wp-media/ (count, MB)',
 FROM storage.objects WHERE bucket_id = 'media' AND name LIKE 'wp-media/%'
 
 UNION ALL
-SELECT '11. imported campaign pages (drafts / published)',
+SELECT '11. imported campaign pages drafts / published (expected 12 / 0)',
        count(*) FILTER (WHERE NOT published) || ' / ' || count(*) FILTER (WHERE published),
-       CASE WHEN count(*) FILTER (WHERE published) = 0 THEN 'ok' ELSE 'CHECK' END
+       CASE WHEN count(*) FILTER (WHERE NOT published) = 12 AND count(*) FILTER (WHERE published) = 0 THEN 'ok' ELSE 'CHECK' END
 FROM public.pages WHERE wp_page_id IS NOT NULL
 
 UNION ALL
-SELECT '12. visitor-visible article count (published)', count(*)::text, 'info'
-FROM public.blog_posts WHERE published;
+SELECT '12. articles in total / published (expected 51 / 2)',
+       count(*) || ' / ' || count(*) FILTER (WHERE published),
+       CASE WHEN count(*) = 51 AND count(*) FILTER (WHERE published) = 2 THEN 'ok' ELSE 'CHECK' END
+FROM public.blog_posts
+
+UNION ALL
+SELECT '13. duplicate page slugs or WordPress page ids',
+       coalesce((SELECT string_agg(k, ', ') FROM (
+         SELECT 'slug ' || slug || ' x' || count(*) AS k FROM public.pages GROUP BY slug HAVING count(*) > 1
+         UNION ALL
+         SELECT 'wp ' || wp_page_id || ' x' || count(*) FROM public.pages WHERE wp_page_id IS NOT NULL GROUP BY wp_page_id HAVING count(*) > 1) d), 'none'),
+       CASE WHEN EXISTS (SELECT 1 FROM public.pages GROUP BY slug HAVING count(*) > 1) THEN 'CHECK' ELSE 'ok' END
+
+UNION ALL
+SELECT '14. redirects total / active (expected 29 / 23)',
+       count(*) || ' / ' || count(*) FILTER (WHERE is_active),
+       CASE WHEN count(*) = 29 AND count(*) FILTER (WHERE is_active) = 23 THEN 'ok' ELSE 'CHECK' END
+FROM public.redirects
+
+UNION ALL
+SELECT '15. security policies public / storage (expected 37 / 4)',
+       count(*) FILTER (WHERE schemaname = 'public') || ' / ' || count(*) FILTER (WHERE schemaname = 'storage'),
+       CASE WHEN count(*) FILTER (WHERE schemaname = 'public') = 37 AND count(*) FILTER (WHERE schemaname = 'storage') = 4 THEN 'ok' ELSE 'CHECK' END
+FROM pg_policies WHERE schemaname IN ('public', 'storage')
+
+UNION ALL
+SELECT '16. Storage files in media bucket (all), MB',
+       count(*) || ', ' || round(coalesce(sum((metadata->>'size')::bigint), 0) / 1048576.0, 1), 'info'
+FROM storage.objects WHERE bucket_id = 'media';
