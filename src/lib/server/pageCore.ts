@@ -107,8 +107,10 @@ export async function resolvePage(rawPath: string, deps: PageDeps): Promise<Page
     const redirect = await findRedirect(deps, path);
     if (redirect) return redirect;
 
+    // Fixed pages' head tags only change with a code release, so the CDN may keep them
+    // for an hour (fewer function runs). Page content itself is loaded live in the browser.
     const fixed = staticPageMeta(path);
-    if (fixed) return page(fixed);
+    if (fixed) return page(fixed, 3600);
 
     let m: RegExpMatchArray | null;
     if ((m = path.match(/^\/blog\/([^/]+)$/)) && SLUG.test(m[1])) {

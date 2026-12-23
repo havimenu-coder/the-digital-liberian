@@ -74,7 +74,7 @@ page,/thedyou-resources/,Recoverable content,/thedyou-resources,7 of 7 PDFs stil
 page,/thedyou2/,Recoverable content,/thedyou2,The Digital You: research visibility edition (448 words); restore
 page,/visibleorv/,Recoverable content,/visibleorv,Visible or Vanish in Academia (710 words); restore
 page,/thedyou/,Recoverable content,/thedyou,The Digital You masterclass (443 words); restore
-page,/responsible-ai-resources/,Recoverable content,/responsible-ai-resources,3 of 3 PDFs available (under the copy page's file names); restore page
+page,/responsible-ai-resources/,Recoverable content,/responsible-ai-resources,"Restore; download links taken from its duplicate page, where all 3 PDFs still exist"
 page,/gmlibrary/,Recoverable content,/gmlibrary,Locate My Library campaign (609 words); restore as a page at the same address
 page,/contact-us/,Requires redirect,/contact,Old contact page; same purpose
 page,/about/,Working,/about,Same page
@@ -82,7 +82,7 @@ page,/coaching/,Obsolete,404,WordPress theme demo text
 page,/services/,Working,/services,Same page (shows Solutions)
 page,/nasarawa-exclusive-ai-webinar-copy/,Requires manual review,(owner),"""Copy"" of the AI webinar page for a Nasarawa audience: restore, or redirect to /exclusiveaiwebinar"
 page,/exclusiveaiwebinar/,Recoverable content,/exclusiveaiwebinar,Exclusive AI webinar (285 words); restore
-page,/fake-google-my-library-page/,Recoverable content,/fake-google-my-library-page,Part of the Locate My Library campaign (274 words); restore at the same address
+page,/fake-google-my-library-page/,Requires manual review,(owner),"Despite its address, the content is a copy of the AI webinar page (""The DL's Exclusive AI Webinar Series""), not Locate My Library: redirect to /exclusiveaiwebinar or 404"
 page,/blog/,Working,/blog,Same page
 page,/elementor-15055/,Obsolete,404,Unfinished Elementor draft with placeholder (lorem ipsum) text
 page,/ae/,Obsolete,404,Empty page

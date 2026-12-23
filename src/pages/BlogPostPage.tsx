@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, Calendar, Clock, Share2, Twitter, Linkedin, MessageCircle, User } from 'lucide-react';
 import { dataStore } from '../lib/storage';
+import { formatDisplayDate } from '../utils/formatDate';
 import { useDocumentMeta } from '../lib/seo/documentMeta';
 import { fullTitle } from '../lib/seo/routes';
 import { BlogPost } from '../types';
@@ -103,7 +104,7 @@ export const BlogPostPage: React.FC = () => {
               <span>·</span>
               <div className="flex items-center gap-1.5">
                 <Calendar className="w-4 h-4 text-brand-blue" />
-                <span>{post.published_at}</span>
+                <span>{formatDisplayDate(post.published_at)}</span>
               </div>
               <span>·</span>
               <div className="flex items-center gap-1.5">
@@ -273,7 +274,7 @@ export const BlogPostPage: React.FC = () => {
                     </div>
                   </div>
                   <div className="p-4 pt-0 text-[11px] text-slate-400 font-medium">
-                    {rel.published_at} · {rel.reading_time}
+                    {formatDisplayDate(rel.published_at)} · {rel.reading_time}
                   </div>
                 </Link>
               ))}

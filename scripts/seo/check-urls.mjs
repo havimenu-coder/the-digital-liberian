@@ -2,7 +2,7 @@
 /**
  * Read-only URL and SEO check of a deployment (preview or production).
  *
- *   node scripts/seo/check-urls.mjs <base-url> [--share <vercel-share-url>] [--stage before-migration|after-migration|after-import]
+ *   node scripts/seo/check-urls.mjs <base-url> [--share <vercel-share-url>] [--stage before-migration|after-migration|after-import] [--check-drafts]
  *
  * - Every old WordPress address in docs/cms/phase3-audit/old-wordpress-urls.csv must give
  *   the status expected at the given stage (redirect target, 200 or a real 404).
@@ -35,6 +35,8 @@ const record = (group, path, ok, detail) => results.push({ group, path, ok, deta
 const title = html => (html.match(/<title>([^<]*)<\/title>/i) || [])[1] || '';
 const canonical = html => (html.match(/<link rel="canonical" href="([^"]+)"/i) || [])[1] || '';
 const robots = html => (html.match(/<meta name="robots" content="([^"]+)"/i) || [])[1] || '';
+const og = (html, prop) => (html.match(new RegExp(`<meta property="og:${prop}" content="([^"]*)"`, 'i')) || [])[1] || '';
+const checkDrafts = args.includes('--check-drafts');
 
 // 0. Function health
 {
@@ -52,7 +54,9 @@ for (const p of fixed) {
   const t = title(html); titles.add(t);
   const want = p === '/services' ? '/solutions' : p;
   const ok = r.status === 200 && t && canonical(html) === `https://www.thedigital-librarian.com${want === '/' ? '/' : want}`
-    && robots(html) === 'index, follow' && /<div id="root">/.test(html) && /\/assets\/index-[\w-]+\.js/.test(html);
+    && robots(html) === 'index, follow' && /<div id="root">/.test(html) && /\/assets\/index-[\w-]+\.js/.test(html)
+    // social sharing previews: title, description, image and address for WhatsApp/LinkedIn/Facebook
+    && og(html, 'title') === t && og(html, 'description').length > 20 && /^https:\/\//.test(og(html, 'image')) && og(html, 'url') === canonical(html);
   record('fixed page', p, ok, `${r.status} "${t}" canonical=${canonical(html)}`);
 }
 record('fixed page', '(unique titles)', titles.size === fixed.length - 1, `${titles.size} distinct titles for ${fixed.length} pages (/services shares /solutions)`);
@@ -72,6 +76,17 @@ for (const line of csv) {
   const locOk = !expected.loc || decodeURI(loc.replace(/^https:\/\/[^/]+/, '')) === decodeURI(expected.loc);
   record(`old ${type}: ${category}`, path, expected.status.includes(r.status) && locOk, `${r.status}${loc ? ' -> ' + loc : ''} (expected ${expected.status.join('/')}${expected.loc ? ' -> ' + expected.loc : ''})`);
   await r.arrayBuffer().catch(() => {});
+}
+
+// 2b. Draft privacy: imported (unpublished) articles must not be reachable or listed
+if (checkDrafts) {
+  const sm = await (await get('/sitemap.xml')).text();
+  for (const line of csv) {
+    const [type, path, category, dest] = parse(line);
+    if (type !== 'post' || category !== 'Recoverable content') continue;
+    const r = await get(dest); await r.text();
+    record('draft privacy', dest, r.status === 404 && !sm.includes(dest + '<'), `${r.status}${sm.includes(dest + '<') ? ' LISTED IN SITEMAP' : ''}`);
+  }
 }
 
 // 3. Not found and admin

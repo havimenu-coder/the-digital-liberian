@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Search, Calendar, Clock, ArrowRight, BookOpen } from 'lucide-react';
 import { dataStore } from '../lib/storage';
+import { formatDisplayDate } from '../utils/formatDate';
 import { BlogPost } from '../types';
 
 export const BlogListPage: React.FC = () => {
@@ -125,7 +126,7 @@ export const BlogListPage: React.FC = () => {
                   <div className="flex items-center gap-3 text-[11px] text-slate-500 mb-2">
                     <span className="flex items-center gap-1">
                       <Calendar className="w-3.5 h-3.5" />
-                      {post.published_at}
+                      {formatDisplayDate(post.published_at)}
                     </span>
                     <span>·</span>
                     <span className="flex items-center gap-1">
