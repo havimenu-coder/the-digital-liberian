@@ -1,8 +1,66 @@
 # Phase 3, Stages 0–1: corrections, URL recovery and SEO foundations
 
 **Branch:** `cms/phase-3-content` (pushed; preview builds only; `main` and production unchanged)
-**Preview:** https://the-digital-librarian-o5vqyka4d-havimenu-3437.vercel.app (Vercel Authentication on)
+**Preview (latest):** https://the-digital-librarian-m9xycb6ov-havimenu-3437.vercel.app (Vercel Authentication on)
 **Status:** built and tested locally against the live data (read-only). Waiting for approvals before any database change, import or deployment.
+
+---
+
+## Update 23 December: import preparation, links, efficiency
+
+**Ready for you to run:** [`PHASE3_STAGE1_RUNBOOK.md`](PHASE3_STAGE1_RUNBOOK.md)
+1. the 4 SQL steps
+2. the 49-article import as drafts
+3. the 10 campaign pages as drafts
+4. a read-only check
+5. two small admin edits
+6. a Vercel share link for the final checks
+
+| Prepared | Result |
+|---|---|
+| Article import file | `import-files/wordpress-49-articles.xml` (local, not in GitHub). 49 genuine articles; 17 placeholders excluded. |
+| Article review list | [`phase3-audit/article-recovery-report.csv`](phase3-audit/article-recovery-report.csv). 25 of the 49 have notes. **Check before publishing:** 13 have one or more lost images (11 of them the featured image), 4 are "Uncategorized", 3 are under 200 words, and there are two "Week 6" posts in WordPress. Informational only: 15 titles in capitals, as in WordPress. |
+| Missing images | [`phase3-audit/missing-images.csv`](phase3-audit/missing-images.csv). **26 article images** and 5 campaign-page images; none exists on the old site or in the Internet Archive. |
+| Campaign pages | [`phase3-audit/campaign-pages-review.md`](phase3-audit/campaign-pages-review.md): **10 recommended to restore as drafts** (import file `import-files/wordpress-10-campaign-pages.xml`) and **9 for your decision**. `/fake-google-my-library-page/` turned out to be a copy of the AI webinar page and was moved to the decision list. |
+| Post-import check | `supabase/verify/20261223_import_check_readonly.sql`. Proves 49 drafts, no duplicates, and the 2 existing articles unchanged (same fingerprint as the baseline). Tested on a local database copy. |
+
+**Importer bugs found by the dry runs, fixed and tested:**
+- **Lost page text:** page-builder (Elementor) pages lost their entire body text on import; the importer only kept a hero and a button.
+- **Old site menu:** the old site's menus, social icons and forms were copied into page content.
+- **Malformed links:** a single malformed link aborted a whole page import.
+- **Embedded images:** one article held 10 images inside its text (3.4 MB). They are now uploaded as normal files on import.
+
+### Broken links
+
+| Link | Outcome |
+|---|---|
+| YouTube (`@didigitallibrarian8254`, 404) | **Replaced** with `@thedigitallibr`, whose channel title is "The Digital Librarian". The footer already used it. |
+| Founder's Google Scholar profile | **Not found** by web search. Kept hidden until you supply the address. |
+| Tome (AI tools) | Discontinued, with no genuine replacement. Tools tagged **"Discontinued"** in the admin are now kept on record but not listed. |
+| IBM Watson Health (AI tools) | IBM sold it in 2022; it is now **Merative** (merative.com, live). Update the entry in the admin (runbook Part 5). |
+| Two existing articles' images | `/images/blog-ai-librarians.jpg` and `/images/blog-research-tools.jpg` were never uploaded; the cards show the grey placeholder. Choose images in the admin. |
+| Article dates | They showed raw database timestamps (e.g. "2024-09-10T00:00:00+00:00"). They now show "10 Sep 2024". |
+
+### Hosting efficiency review
+
+| Resource | Finding |
+|---|---|
+| **Database traffic per visit** | The home page, blog list and related articles downloaded every article's full text. After the import that would be **3.7 MB per home visit** (0.3 MB even without the embedded-image article). Lists now fetch summaries only, and an article page fetches only its own text. |
+| **Function runs** | Page requests use 1–3 small reads by primary key or unique index. Responses are cached on Vercel's CDN, so a cached response runs nothing: 1 hour for fixed pages, 5 minutes for articles, events and pages, 1 hour for redirects. There are no background jobs or scheduled tasks. |
+| **CPU and memory** | The function mostly waits on 1–3 database reads, so it uses only milliseconds of CPU per run, well within Hobby's 4 CPU-hours a month. No large libraries are bundled. |
+| **Storage** | About **38 MB** after the imports (12.9 MB of article images and 24.8 MB of campaign-page images and PDFs). Each file is stored once; duplicate uploads are reused. |
+| **Paid services** | None added. Google Places and paid Google APIs are not used. |
+
+### Latest test results (23 December)
+
+| Test | Result |
+|---|---|
+| Automated test suite | **280 passed** (27 files); type-check clean; production build succeeds |
+| URL and SEO checker on the latest code with the live data (local copy of Vercel's routing) | **206/206 passed**, covering:<br>• 14 fixed pages with unique titles, canonical tags and **social sharing tags**<br>• all 131 old addresses<br>• real 404s and admin `noindex`<br>• robots.txt and the sitemap<br>• LAM PDFs<br>• **draft privacy for all 49 article addresses** |
+| Layouts | **42/42**: 14 pages × mobile 390 px, tablet 820 px and desktop 1440 px. No horizontal overflow and no page errors. |
+| LAM | 10/10 PDFs view and download, at all three widths; `/lam` and `/lame` redirect |
+
+**Not yet tested:** the checker on Vercel's own servers, which needs the share link.
 
 ---
 
