@@ -25,7 +25,8 @@ import {
   ChevronRight,
   Globe,
   FileUp,
-  CornerUpRight
+  CornerUpRight,
+  PenSquare
 } from 'lucide-react';
 import { WordPressImportModal } from './components/WordPressImportModal';
 import { AdminToaster } from './components/adminNotify';
@@ -92,6 +93,7 @@ export const AdminLayout: React.FC = () => {
     { label: 'Pages & Builder', path: '/admin/pages', icon: FileText },
     { label: 'Page Importer', path: '/admin/page-importer', icon: FileUp },
     { label: 'Navigation', path: '/admin/navigation', icon: MenuIcon },
+    { label: 'Website Content', path: '/admin/website-content', icon: PenSquare },
     { label: 'Homepage Content', path: '/admin/homepage', icon: Home },
     { label: 'Services / Solutions', path: '/admin/services', icon: Briefcase },
     { label: 'Resources & AI Tools', path: '/admin/resources', icon: BookOpen },

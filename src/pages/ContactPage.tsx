@@ -3,6 +3,8 @@ import { useLocation } from 'react-router-dom';
 import { Phone, Mail, MessageSquare, CheckCircle, Send, ArrowRight, MessageCircle } from 'lucide-react';
 import { dataStore } from '../lib/storage';
 import { FormSubmitError, FORM_SUBMIT_ERROR_MESSAGE } from '../components/common/FormSubmitError';
+import { useContent } from '../lib/siteContent';
+import { safeUrl } from '../lib/safeUrl';
 
 export const ContactPage: React.FC = () => {
   const location = useLocation();
@@ -29,14 +31,12 @@ export const ContactPage: React.FC = () => {
     }
   }, [location.search]);
 
-  const subjectOptions = [
-    "General Inquiry",
-    "Library and Information Solutions Inquiry",
-    "Media (Photography/Videography) Service Inquiry",
-    "Partnership Inquiry",
-    "Invite/Book me for an Event",
-    "Feedback"
-  ];
+  // Editable in Admin -> Website Content (built-in text until something is published).
+  const hero = useContent('contact.hero');
+  const form = useContent('contact.form');
+  const profile = useContent('contact.profile');
+  const channels = useContent('contact.channels');
+  const subjectOptions = form.subjects as string[];
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -65,13 +65,13 @@ export const ContactPage: React.FC = () => {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-3xl space-y-3">
             <span className="text-xs uppercase tracking-widest text-brand-blue font-bold">
-              Direct Inquiries & Collaboration
+              {hero.eyebrow}
             </span>
             <h1 className="font-serif text-3xl sm:text-5xl font-normal text-white">
-              Connect With The Digital Librarian
+              {hero.title}
             </h1>
             <p className="text-base text-slate-300">
-              Have a problem worth solving? Reach out directly to book a consultation, discuss partnerships, or invite Sylvester to speak.
+              {hero.intro}
             </p>
           </div>
         </div>
@@ -86,10 +86,10 @@ export const ContactPage: React.FC = () => {
             <div className="flex items-center gap-3 mb-6">
               <div className="flex flex-col">
                 <span className="font-serif text-xs font-bold text-brand-blue uppercase tracking-widest">
-                  Direct Response
+                  {form.eyebrow}
                 </span>
                 <h2 className="font-serif text-2xl sm:text-3xl font-bold text-brand-dark mt-0.5">
-                  GET IN TOUCH WITH ME OR MY TEAM
+                  {form.title}
                 </h2>
               </div>
             </div>
@@ -97,7 +97,7 @@ export const ContactPage: React.FC = () => {
             {isSuccess ? (
               <div className="text-center py-12 space-y-4 bg-emerald-50 rounded-xl border border-emerald-200 p-6">
                 <CheckCircle className="w-14 h-14 text-emerald-600 mx-auto" />
-                <h3 className="font-serif text-2xl font-bold text-emerald-950">Message Sent Successfully!</h3>
+                <h3 className="font-serif text-2xl font-bold text-emerald-950">{form.successTitle}</h3>
                 <p className="text-xs sm:text-sm text-emerald-800 max-w-md mx-auto">
                   Thank you for reaching out. Sylvester Ebhonu or a designated team member will review your inquiry and get back to you shortly.
                 </p>
@@ -224,10 +224,10 @@ export const ContactPage: React.FC = () => {
               </div>
               <div className="p-4 bg-white border-t border-slate-200">
                 <div className="font-serif text-lg font-bold text-brand-dark">
-                  Sylvester Israel Ebhonu
+                  {profile.name}
                 </div>
                 <div className="text-xs text-brand-blue font-semibold">
-                  Founder & Head of E-Services
+                  {profile.role}
                 </div>
               </div>
             </div>
@@ -235,42 +235,42 @@ export const ContactPage: React.FC = () => {
             {/* Direct Instant Channels */}
             <div className="bg-slate-50 p-6 rounded-2xl border border-slate-300 space-y-4">
               <div className="font-serif text-lg font-bold text-brand-dark">
-                Fast Response Channels
+                {channels.heading}
               </div>
 
               <div className="space-y-3 text-xs sm:text-sm text-slate-700">
                 <a
-                  href="https://wa.me/message/VV5A32BESJYHC1"
+                  href={safeUrl(channels.whatsappUrl as string, '#')}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex items-center gap-3 p-3 bg-emerald-50 text-emerald-900 border border-emerald-200 rounded-xl hover:bg-emerald-100 transition-colors"
                 >
                   <MessageCircle className="w-5 h-5 text-emerald-600 flex-shrink-0" />
                   <div>
-                    <div className="font-bold">Chat on WhatsApp (Direct Link)</div>
-                    <div className="text-xs text-emerald-700">wa.me/message/VV5A32BESJYHC1</div>
+                    <div className="font-bold">{channels.whatsappLabel}</div>
+                    <div className="text-xs text-emerald-700">{String(channels.whatsappUrl).replace(/^https?:\/\//, '')}</div>
                   </div>
                 </a>
 
                 <a
-                  href="tel:07030413987"
+                  href={`tel:${String(channels.phone).replace(/[^\d+]/g, '')}`}
                   className="flex items-center gap-3 p-3 bg-white border border-slate-200 rounded-xl hover:border-brand-blue transition-colors"
                 >
                   <Phone className="w-5 h-5 text-brand-blue flex-shrink-0" />
                   <div>
-                    <div className="font-bold text-brand-dark">Phone Call</div>
-                    <div className="text-xs text-slate-500">07030413987</div>
+                    <div className="font-bold text-brand-dark">{channels.phoneLabel}</div>
+                    <div className="text-xs text-slate-500">{channels.phone}</div>
                   </div>
                 </a>
 
                 <a
-                  href="mailto:didigitallibrarian@gmail.com"
+                  href={`mailto:${channels.email}`}
                   className="flex items-center gap-3 p-3 bg-white border border-slate-200 rounded-xl hover:border-brand-blue transition-colors"
                 >
                   <Mail className="w-5 h-5 text-brand-blue flex-shrink-0" />
                   <div>
-                    <div className="font-bold text-brand-dark">Direct Email</div>
-                    <div className="text-xs text-slate-500">didigitallibrarian@gmail.com</div>
+                    <div className="font-bold text-brand-dark">{channels.emailLabel}</div>
+                    <div className="text-xs text-slate-500">{channels.email}</div>
                   </div>
                 </a>
               </div>

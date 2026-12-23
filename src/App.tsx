@@ -45,6 +45,7 @@ import { AdminMediaLibrary } from './admin/AdminMediaLibrary';
 import { AdminSubmissions } from './admin/AdminSubmissions';
 import { AdminSettings } from './admin/AdminSettings';
 import { AdminRedirects } from './admin/AdminRedirects';
+import { AdminWebsiteContent } from './admin/AdminWebsiteContent';
 import { RouteMeta } from './lib/seo/documentMeta';
 
 // Public Layout Wrapper with Header and Footer
@@ -116,6 +117,7 @@ export const App: React.FC = () => {
         <Route path="media" element={<AdminMediaLibrary />} />
         <Route path="submissions" element={<AdminSubmissions />} />
         <Route path="redirects" element={<AdminRedirects />} />
+        <Route path="website-content" element={<AdminWebsiteContent />} />
         <Route path="settings" element={<AdminSettings />} />
       </Route>
 

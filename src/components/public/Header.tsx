@@ -6,6 +6,23 @@ import { safeUrl } from '../../lib/safeUrl';
 import { resolveNavigation } from '../../lib/navigation';
 import { NavigationItem, SiteSettings } from '../../types';
 
+
+const DEFAULT_LOGO = '/images/brand/the-digital-librarian-logo.png';
+
+/** Uses the favicon chosen in Admin -> Settings (the built-in icons stay as the fallback). */
+function applyFavicon(url: string | undefined) {
+  const href = safeUrl(url, '');
+  if (!href || href === '#') return;
+  let link = document.head.querySelector('link[rel="icon"][data-cms]') as HTMLLinkElement | null;
+  if (!link) {
+    link = document.createElement('link');
+    link.rel = 'icon';
+    link.setAttribute('data-cms', '');
+    document.head.appendChild(link);
+  }
+  if (link.getAttribute('href') !== href) link.href = href;
+}
+
 export const Header: React.FC = () => {
   // Start with the built-in menu so navigation is visible immediately, even
   // before (or without) a successful CMS response.
@@ -25,7 +42,10 @@ export const Header: React.FC = () => {
       console.warn('Navigation could not be loaded from the CMS; using the default menu.', navResult.reason);
     }
     setNavItems(resolveNavigation(navResult.status === 'fulfilled' ? navResult.value : []));
-    if (settingsResult.status === 'fulfilled') setSettings(settingsResult.value);
+    if (settingsResult.status === 'fulfilled') {
+      setSettings(settingsResult.value);
+      applyFavicon(settingsResult.value.favicon_url);
+    }
   };
 
   useEffect(() => {
@@ -50,8 +70,8 @@ export const Header: React.FC = () => {
           <Link to="/" className="flex items-center group">
             <div className="h-12 sm:h-16 flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-105">
               <img
-                src="/images/brand/the-digital-librarian-logo.png"
-                alt="The Digital Librarian Logo"
+                src={safeUrl(settings?.logo_url, DEFAULT_LOGO)}
+                alt={settings?.logo_alt_text || 'The Digital Librarian Logo'}
                 width={666}
                 height={240}
                 className="h-12 sm:h-16 w-auto object-contain"
