@@ -1,0 +1,17 @@
+check_name,value,result
+1. imported articles,49,ok
+2. imported articles that are PUBLISHED (must be 0 until you publish),0,ok
+3. duplicate slugs or WordPress ids,none,ok
+4. existing articles unchanged (fingerprint = baseline cca04d39...),"2 rows, cca04d39",ok
+5. imported articles still using old image addresses (expected: the articles with lost images),12 articles,info
+6. embedded data: images left in articles (must be 0),0,ok
+7. largest article text (kB),13,ok
+8. featured images pointing to Storage / old site / none,36 / 11 / 1,info
+9. Media Library entries (recovered files),163,info
+"10. Storage files under wp-media/ (count, MB)","163, 47.0",ok
+11. imported campaign pages drafts / published (expected 12 / 0),12 / 0,ok
+12. articles in total / published (expected 51 / 2),51 / 2,ok
+13. duplicate page slugs or WordPress page ids,none,ok
+14. redirects total / active (expected 29 / 23),29 / 23,ok
+15. security policies public / storage (expected 37 / 4),37 / 4,ok
+"16. Storage files in media bucket (all), MB","163, 47.0",info

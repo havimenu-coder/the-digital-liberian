@@ -1,0 +1,23 @@
+section,item,existing_rows,existing_published,existing_fingerprint,test_rows
+1. table,ai_tools,40,0,055602840538f7ff5f5a80d3db077c95,0
+1. table,blog_posts,2,2,cca04d391c653daad6629486edd53ecf,0
+1. table,event_galleries,0,0,d41d8cd98f00b204e9800998ecf8427e,0
+1. table,event_gallery_photos,0,0,d41d8cd98f00b204e9800998ecf8427e,0
+1. table,events,2,2,eb1c43f4c7cab1c3d28507596720fbbc,0
+1. table,form_submissions,0,0,d41d8cd98f00b204e9800998ecf8427e,0
+1. table,homepage_data,1,0,39b6b8cdc15885276b6ea1b529a40e7c,0
+1. table,honorees,2,0,d4360d229fab52d71f9bb29250e61eb2,0
+1. table,initiatives,2,2,342af9b64d34696cd7370cdb9d8b4062,0
+1. table,media_items,0,0,d41d8cd98f00b204e9800998ecf8427e,0
+1. table,navigation_items,6,0,78ea84e05655632585caa15167aa5d29,0
+1. table,pages,0,0,d41d8cd98f00b204e9800998ecf8427e,0
+1. table,partners,6,0,d0f10c22f88c916f7d6e7208fe8e26ad,0
+1. table,resources,4,4,a539235d61752587915f5957cc636187,0
+1. table,services,6,6,34f650d0a3ff90a3fa096b7cc4a50a72,0
+1. table,site_settings,1,0,dfc3397621703ccd4f082309bfebcfd9,0
+1. table,team_members,5,0,cc69e25de915b37cbf7c93949be88aef,0
+1. table,testimonials,3,0,8a19e396bf42e3a4804436f53c186a03,0
+2. storage bucket,media,0,"public | limit 52428800 | types image/jpeg,image/png,image/webp,image/gif,image/avif,application/pdf,video/mp4",d41d8cd98f00b204e9800998ecf8427e,0
+4. administrators,accounts with role admin,1,null,825bf8c75ea62aa81875ba4574cb6807,null
+5. security policies,public,35,null,85ce4b925e7c317f6e225c7ccad13c1a,null
+5. security policies,storage,4,null,6e416f509b5d9708b33f1ca02df70c13,null
