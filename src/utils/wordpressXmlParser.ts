@@ -119,6 +119,13 @@ function decodeEntities(str: string): string {
   return doc.body.textContent || str;
 }
 
+/** Elements of the old WordPress theme/builder that are removed from imported content. */
+const OLD_SITE_CHROME = [
+  '.elementor-widget-nav-menu', '.elementor-menu-toggle', 'nav.elementor-nav-menu--dropdown', 'nav.elementor-nav-menu--main',
+  '.elementor-widget-social-icons', '.elementor-location-header', '.elementor-location-footer',
+  '.elementor-widget-form', '.wpforms-container', '.wpcf7', 'form',
+].join(', ');
+
 /** WordPress statuses that are never real content and are left out of imports. */
 const EXCLUDED_STATUSES = new Set(['trash', 'auto-draft', 'inherit']);
 
@@ -183,6 +190,11 @@ export function sanitizeArticleContent(html: string): string {
   dangerousTags.forEach(tag => {
     doc.querySelectorAll(tag).forEach(el => el.remove());
   });
+
+  // Old-site page furniture that does not belong in the content: Elementor navigation
+  // menus and menu toggles, social-icon bars, header/footer templates and WordPress
+  // forms (which cannot submit anywhere on the new site). The new site has its own.
+  doc.querySelectorAll(OLD_SITE_CHROME).forEach(el => el.remove());
 
   // Security: dangerous attributes, URLs and tags are removed by the shared
   // allowlist sanitizer (the old on*/javascript: blocklist missed encoded forms).

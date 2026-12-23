@@ -6,7 +6,7 @@
  *
  * Read-only: it only GETs public data from the old site and writes one local file.
  *
- *   node scripts/wordpress/mirror-to-wxr.mjs --out <file.xml> [--pages slug1,slug2] [--include-placeholders]
+ *   node scripts/wordpress/mirror-to-wxr.mjs --out <file.xml> [--pages slug1,slug2] [--no-posts] [--content-from target=source] [--include-placeholders]
  *
  * Preserved per item: title, slug, publication date, status, author display name,
  * categories, tags, excerpt, full content, featured image, original public URL
@@ -33,6 +33,11 @@ const arg = name => { const i = args.indexOf(name); return i >= 0 ? args[i + 1] 
 const out = arg('--out');
 const pageSlugs = (arg('--pages') || '').split(',').map(s => s.trim()).filter(Boolean);
 const includePlaceholders = args.includes('--include-placeholders');
+const noPosts = args.includes('--no-posts');
+// --content-from target=source[,target2=source2]: export page `target` (its address, title,
+// date, SEO) with the body of page `source` - used where the original page's download links
+// are broken but a duplicate page links to the same files that still exist.
+const contentFrom = Object.fromEntries((arg('--content-from') || '').split(',').filter(Boolean).map(x => x.split('=')));
 if (!out) {
   console.error('Usage: node scripts/wordpress/mirror-to-wxr.mjs --out <file.xml> [--pages slug1,slug2]');
   process.exit(1);
@@ -110,8 +115,12 @@ ${meta.map(([k, v]) => `    <wp:postmeta><wp:meta_key>${cdata(k)}</wp:meta_key><
 }
 
 const posts = (await getAll('posts')).filter(p => p.status === 'publish');
-const keptPosts = posts.filter(p => includePlaceholders || !PLACEHOLDER_POST_SLUGS.includes(p.slug));
-const pages = pageSlugs.length ? (await getAll('pages')).filter(p => pageSlugs.includes(p.slug)) : [];
+const keptPosts = noPosts ? [] : posts.filter(p => includePlaceholders || !PLACEHOLDER_POST_SLUGS.includes(p.slug));
+const allPages = pageSlugs.length ? await getAll('pages') : [];
+const pages = allPages.filter(p => pageSlugs.includes(p.slug)).map(p => {
+  const source = contentFrom[p.slug] && allPages.find(x => x.slug === contentFrom[p.slug]);
+  return source ? { ...p, content: source.content } : p;
+});
 const missingPages = pageSlugs.filter(s => !pages.some(p => p.slug === s));
 
 const authors = [...new Set(keptPosts.concat(pages).map(p => p.rttpg_author?.display_name).filter(Boolean))];

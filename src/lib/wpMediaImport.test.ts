@@ -144,3 +144,10 @@ describe('extractInlineImages', () => {
     expect((await extractInlineImages(plain, async () => 'x')).html).toBe(plain);
   });
 });
+
+describe('collectMediaUrls with damaged links', () => {
+  it('ignores malformed links instead of failing the whole import', () => {
+    const urls = collectMediaUrls({ content: `<a href="http://">broken</a><a href="https://[bad">bad</a><a href="${PDF}">ok</a>` });
+    expect(urls).toEqual([PDF]);
+  });
+});

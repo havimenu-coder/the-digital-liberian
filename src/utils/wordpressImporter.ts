@@ -146,8 +146,18 @@ export function convertWordPressContentToSections(
 
   // If there are headings (h2), we can split content into distinct sections, or keep as a clean rich_text block
   const headings = Array.from(doc.querySelectorAll('h2'));
+  // Splitting at headings only works when the headings and the text after them are
+  // siblings (plain WordPress content). In page-builder content (e.g. Elementor) each
+  // heading sits in its own wrapper, and splitting would silently drop the body text.
+  const textLength = (html: string) => html.replace(/<[^>]*>?/gm, ' ').replace(/\s+/g, ' ').trim().length;
+  const coveredLength = headings.reduce((n, heading) => {
+    let html = heading.outerHTML;
+    for (let sib = heading.nextElementSibling; sib && sib.tagName.toLowerCase() !== 'h2'; sib = sib.nextElementSibling) html += sib.outerHTML;
+    return n + textLength(html);
+  }, 0);
+  const splitKeepsContent = coveredLength >= 0.9 * textLength(doc.body.innerHTML);
 
-  if (headings.length > 1) {
+  if (headings.length > 1 && splitKeepsContent) {
     // Break into structured sections
     headings.forEach((heading, idx) => {
       const headingText = heading.textContent?.trim() || '';

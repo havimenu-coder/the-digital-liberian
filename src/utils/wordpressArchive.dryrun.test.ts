@@ -49,3 +49,27 @@ describe.skipIf(!file)('WordPress archive dry run', () => {
     expect(items.every(i => !i.has_script_or_style)).toBe(true);
   });
 });
+
+const pagesFile = process.env.WXR_DRYRUN_PAGES;
+
+describe.skipIf(!pagesFile)('WordPress pages dry run', () => {
+  it('reports how each page converts', async () => {
+    const { parseWordPressWxrPages, convertWxrPageToSitePage } = await import('./wordpressXmlParser');
+    const result = parseWordPressWxrPages(fs.readFileSync(pagesFile!, 'utf8'));
+    const items = result.pages.map(p => {
+      const page = convertWxrPageToSitePage(p);
+      const links = [...p.content.matchAll(/href="([^"]+)"/g)].map(m => m[1]);
+      return {
+        slug: p.slug, title: p.title, date: p.date, published: page.published, words: p.word_count,
+        sections: page.sections.map(s => s.type),
+        media: collectMediaUrls({ featured_image: p.featured_image, content: p.content }),
+        pdf_links: links.filter(l => /\.pdf($|\?)/i.test(l)),
+        menu_text: /ABOUT Sylvester Ebhonu Team Members|UPSKILLING CENTRE Coaching/.test(p.content.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')),
+        seo_title: page.seo_title, seo_description: page.seo_description,
+        text_sample: p.content.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300),
+      };
+    });
+    if (process.env.WXR_DRYRUN_REPORT) fs.writeFileSync(process.env.WXR_DRYRUN_REPORT, JSON.stringify({ pages: items }, null, 1));
+    expect(items.every(i => i.published === false)).toBe(true);
+  });
+});

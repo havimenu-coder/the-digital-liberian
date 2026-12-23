@@ -45,7 +45,14 @@ export function collectMediaUrls(item: { featured_image?: string; content?: stri
     doc.querySelectorAll('img[src]').forEach(img => add(img.getAttribute('src')));
     doc.querySelectorAll('a[href]').forEach(a => {
       const href = a.getAttribute('href');
-      if (href && LINKED_FILE.test(new URL(href, 'https://x.invalid').pathname)) add(href);
+      if (!href) return;
+      let pathname = '';
+      try {
+        pathname = new URL(href, 'https://x.invalid').pathname;
+      } catch {
+        return; // malformed link in old content: ignore it rather than failing the import
+      }
+      if (LINKED_FILE.test(pathname)) add(href);
     });
   }
   return found;
