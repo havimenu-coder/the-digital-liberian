@@ -21,8 +21,8 @@ export const BlogPostPage: React.FC = () => {
       return;
     }
     setLoading(true);
-    dataStore.getBlogPosts().then(posts => {
-      const current = posts.find(p => p.published && p.slug.toLowerCase() === slug.toLowerCase());
+    // The full text is fetched for this article only; related articles come from the light list.
+    Promise.all([dataStore.getPublishedBlogPostBySlug(slug), dataStore.getBlogPostSummaries()]).then(([current, posts]) => {
       setPost(current);
 
       if (current) {

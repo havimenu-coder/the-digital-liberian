@@ -33,3 +33,15 @@ describe('About page', () => {
     expect(r.container.querySelector('main, div')).not.toBeNull();
   });
 });
+
+describe('AI tools directory', () => {
+  it('does not list tools tagged "Discontinued"', async () => {
+    localStorage.clear();
+    const { UpskillingLibraryPage } = await import('../../pages/UpskillingLibraryPage');
+    const r = await renderAt(<UpskillingLibraryPage />, { path: '/upskilling-library', route: '/upskilling-library' });
+    unmount = r.unmount;
+    const text = r.container.textContent || '';
+    expect(text).not.toContain('Tome');
+    expect(text).toContain('Merative (formerly IBM Watson Health)');
+  });
+});

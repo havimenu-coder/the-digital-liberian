@@ -351,6 +351,9 @@ export function mediaBucketPath(url: string | undefined | null): string | null {
   }
 }
 
+/** Columns needed by article lists (everything except the full text). */
+const BLOG_SUMMARY_COLUMNS = 'id,title,slug,excerpt,featured_image,video_url,category,tags,author_name,author_role,author_avatar,published,published_at,reading_time,seo_title,seo_description';
+
 export const dataStore = {
   // 1. Site Settings
   getSiteSettings: async (): Promise<SiteSettings> => {
@@ -538,6 +541,42 @@ export const dataStore = {
   // 7. Blog Posts
   getBlogPosts: async (): Promise<BlogPost[]> => {
     return getRows<BlogPost>('blog_posts', STORAGE_KEYS.BLOG, initialBlogPosts);
+  },
+
+  /**
+   * Published articles for lists (home teaser, blog list, related articles), newest first,
+   * WITHOUT the full article text: lists only need titles, excerpts and images, so this
+   * keeps every visit light however many articles exist.
+   */
+  getBlogPostSummaries: async (): Promise<BlogPost[]> => {
+    const byDate = (a: BlogPost, b: BlogPost) => String(b.published_at || '').localeCompare(String(a.published_at || ''));
+    const summarise = (list: BlogPost[]) => list.filter(p => p.published).map(p => ({ ...p, content: '' })).sort(byDate);
+    if (isSupabaseConfigured && supabase) {
+      const client = supabase;
+      const { data, error } = await runQuery(() => client.from('blog_posts')
+        .select(BLOG_SUMMARY_COLUMNS)
+        .eq('published', true)
+        .order('published_at', { ascending: false, nullsFirst: false }));
+      if (error) return summarise(builtInContentFallback('blog_posts', error.message, initialBlogPosts));
+      return ((data ?? []) as unknown as BlogPost[]).map(p => ({ ...p, content: '' }));
+    }
+    return summarise(loadLocal<BlogPost[]>(STORAGE_KEYS.BLOG, initialBlogPosts));
+  },
+
+  /** One published article with its full text (article page). Undefined if not found or not published. */
+  getPublishedBlogPostBySlug: async (slug: string): Promise<BlogPost | undefined> => {
+    const wanted = String(slug || '').toLowerCase();
+    if (isSupabaseConfigured && supabase) {
+      const client = supabase;
+      const { data, error } = await runQuery(() => client.from('blog_posts')
+        .select('*').eq('published', true).eq('slug', wanted).limit(1).maybeSingle());
+      if (error) {
+        return builtInContentFallback('blog_posts', error.message, initialBlogPosts)
+          .find(p => p.published && p.slug.toLowerCase() === wanted);
+      }
+      return (data as BlogPost | null) ?? undefined;
+    }
+    return loadLocal<BlogPost[]>(STORAGE_KEYS.BLOG, initialBlogPosts).find(p => p.published && p.slug.toLowerCase() === wanted);
   },
 
   /** STRICT (admin importer): duplicate checks must not run against built-in content after a failed read. */

@@ -31,7 +31,7 @@ vi.mock('../supabase', () => {
       return { data: null, error: null };
     };
     const b: any = {
-      select: () => { if (call.op === 'select') call.op = 'select'; else call.selected = true; return b; },
+      select: (cols?: string) => { if (call.op === 'select') { call.op = 'select'; (call as any).columns = cols; } else call.selected = true; return b; },
       insert: (p: unknown) => { call.op = 'insert'; call.payload = p; return b; },
       upsert: (p: unknown, o?: { onConflict?: string }) => { call.op = `upsert(onConflict=${o?.onConflict})`; call.payload = p; return b; },
       update: (p: unknown) => { call.op = 'update'; call.payload = p; return b; },
@@ -268,5 +268,18 @@ describe('media library delete', () => {
     expect(writes().map(w => w.op)).toEqual(['delete']);
     expect(mediaBucketPath(`${SUPA}/storage/v1/object/public/other/a.png`)).toBeNull();
     expect(mediaBucketPath(`${SUPA}/storage/v1/object/public/media/..%2Fx`)).toBeNull();
+  });
+});
+
+describe('article lists (Supabase)', () => {
+  it('request published rows only and never the full text', async () => {
+    db.rows.blog_posts = [];
+    await dataStore.getBlogPostSummaries();
+    await dataStore.getPublishedBlogPostBySlug('Some-Slug');
+    const reads = db.calls.filter(c => c.table === 'blog_posts');
+    expect(reads[0].filters).toContain('published=true');
+    expect((reads[0] as any).columns).not.toMatch(/(^|,)content(,|$)/);
+    expect((reads[0] as any).columns).toMatch(/title/);
+    expect(reads[1].filters).toEqual(expect.arrayContaining(['published=true', 'slug=some-slug']));
   });
 });

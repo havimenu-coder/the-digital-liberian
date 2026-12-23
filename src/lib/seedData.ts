@@ -460,7 +460,7 @@ export const initialAITools: AITool[] = [
     description: "Generative storytelling canvas that pairs rich text with AI visuals to build interactive pitches and narrative reports.",
     website_url: "https://tome.app/",
     is_free: true,
-    tags: ["Storytelling", "Visuals", "Canvas"]
+    tags: ["Storytelling", "Visuals", "Canvas", "Discontinued"]
   },
 
   // Data Manipulation
@@ -560,11 +560,11 @@ export const initialAITools: AITool[] = [
   // Health
   {
     id: "tool-31",
-    name: "IBM Watson Health",
+    name: "Merative (formerly IBM Watson Health)",
     category: "health",
     category_label: "Health",
-    description: "Clinical decision support tools designed to accelerate disease diagnosis and streamline clinical pathways.",
-    website_url: "https://www.ibm.com/watson-health",
+    description: "Healthcare data, technology and analytics. IBM sold its Watson Health business in 2022; it now operates as Merative.",
+    website_url: "https://www.merative.com/",
     requires_premium: true,
     tags: ["Healthcare", "Diagnostics", "Clinical"]
   },

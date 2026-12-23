@@ -18,8 +18,8 @@ export const BlogListPage: React.FC = () => {
   };
 
   useEffect(() => {
-    dataStore.getBlogPosts().then(res => setPosts(res.filter(p => p.published)));
-    const handleUpdate = () => dataStore.getBlogPosts().then(res => setPosts(res.filter(p => p.published)));
+    dataStore.getBlogPostSummaries().then(setPosts);
+    const handleUpdate = () => dataStore.getBlogPostSummaries().then(setPosts);
     window.addEventListener('thedl_storage_update', handleUpdate);
     return () => window.removeEventListener('thedl_storage_update', handleUpdate);
   }, []);

@@ -8,11 +8,11 @@ export const BlogTeaserSection: React.FC = () => {
   const [posts, setPosts] = useState<BlogPost[]>([]);
 
   useEffect(() => {
-    dataStore.getBlogPosts().then((res) => {
+    dataStore.getBlogPostSummaries().then((res) => {
       setPosts(res.filter(p => p.published).slice(0, 3));
     });
     const handleUpdate = () => {
-      dataStore.getBlogPosts().then((res) => {
+      dataStore.getBlogPostSummaries().then((res) => {
         setPosts(res.filter(p => p.published).slice(0, 3));
       });
     };

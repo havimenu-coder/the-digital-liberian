@@ -907,7 +907,7 @@ export const AboutPage: React.FC = () => {
               <ExternalLink className="w-4 h-4 text-slate-400 group-hover:text-brand-blue" />
             </a>
 
-            <a href="https://youtube.com/@didigitallibrarian8254" target="_blank" rel="noopener noreferrer" className="p-4 rounded-xl border border-slate-200 hover:border-brand-blue bg-white flex items-center justify-between group transition-all">
+            <a href="https://www.youtube.com/@thedigitallibr" target="_blank" rel="noopener noreferrer" className="p-4 rounded-xl border border-slate-200 hover:border-brand-blue bg-white flex items-center justify-between group transition-all">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-lg bg-red-50 text-red-600 flex items-center justify-center">
                   <Youtube className="w-4 h-4" />
