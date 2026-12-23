@@ -7,7 +7,8 @@ const db = vi.hoisted(() => ({
   failInsert: null as null | ((row: Record<string, unknown>) => { message: string; code?: string; details?: string } | null),
   nextError: null as null | { message: string; code?: string; details?: string },
   removeError: null as null | { message: string },
-  nextSelectError: null as null | { message: string }
+  nextSelectError: null as null | { message: string },
+  updateReturns: null as null | unknown[]
 }));
 
 vi.mock('../supabase', () => {
@@ -21,6 +22,7 @@ vi.mock('../supabase', () => {
         const rows = Array.isArray(call.payload) ? call.payload : [call.payload];
         for (const r of rows) { const e = db.failInsert(r as Record<string, unknown>); if (e) return { data: null, error: e }; }
       }
+      if (call.op === 'update' && call.selected && db.updateReturns) return { data: db.updateReturns, error: null };
       if (call.op === 'select' && db.nextSelectError) { const e = db.nextSelectError; db.nextSelectError = null; return { data: null, error: e }; }
       if (call.op === 'select') {
         const rows = (db.rows[table] ?? []) as Record<string, unknown>[];
@@ -61,7 +63,7 @@ import type { BlogPost, NavigationItem, Page } from '../../types';
 const UUID = '6f1c2b0e-8a4d-4c1e-9b7a-0d2e3f4a5b6c';
 const writes = () => db.calls.filter(c => c.op !== 'select');
 
-beforeEach(() => { db.calls = []; db.rows = {}; db.failInsert = null; db.nextError = null; db.removeError = null; db.nextSelectError = null; });
+beforeEach(() => { db.calls = []; db.rows = {}; db.failInsert = null; db.nextError = null; db.removeError = null; db.nextSelectError = null; db.updateReturns = null; });
 
 const post = (over: Partial<BlogPost> = {}): BlogPost => ({
   id: 'post-1734', title: 'T', slug: 'my-post', excerpt: 'e', content: 'c', featured_image: '', category: 'News',
@@ -281,5 +283,41 @@ describe('article lists (Supabase)', () => {
     expect((reads[0] as any).columns).not.toMatch(/(^|,)content(,|$)/);
     expect((reads[0] as any).columns).toMatch(/title/);
     expect(reads[1].filters).toEqual(expect.arrayContaining(['published=true', 'slug=some-slug']));
+  });
+});
+
+describe('bulk publishing', () => {
+  const A = '11111111-aaaa-4aaa-8aaa-111111111111', B = '22222222-bbbb-4bbb-8bbb-222222222222';
+
+  it('changes only the published flag, in one update for all selected ids', async () => {
+    db.rows.blog_posts = [{ id: A }, { id: B }];
+    db.updateReturns = [{ id: A }, { id: B }];
+    const res = await dataStore.setBlogPostsPublished([A, B, A], true);
+    expect(res).toEqual({ requested: 2, updated: 2 });
+    const w = writes();
+    expect(w).toHaveLength(1);
+    expect(w[0]).toMatchObject({ table: 'blog_posts', op: 'update', payload: { published: true } });
+    expect(Object.keys(w[0].payload as object)).toEqual(['published']);
+    expect(w[0].filters).toEqual([`id in [${A},${B}]`]);
+  });
+
+  it('reports a clear error when nothing changed (e.g. not an administrator)', async () => {
+    db.updateReturns = [];
+    await expect(dataStore.setPagesPublished([A], true)).rejects.toThrow(/nothing was changed.*administrator/);
+  });
+
+  it('reports partial updates', async () => {
+    db.updateReturns = [{ id: A }];
+    await expect(dataStore.setBlogPostsPublished([A, B], false)).rejects.toThrow(/Only 1 of 2 articles were unpublished/);
+  });
+
+  it('refuses ids that are not database ids', async () => {
+    await expect(dataStore.setBlogPostsPublished(['post-1'], true)).rejects.toThrow(/no database id/);
+    expect(writes()).toEqual([]);
+  });
+
+  it('does nothing for an empty selection', async () => {
+    expect(await dataStore.setBlogPostsPublished([], true)).toEqual({ requested: 0, updated: 0 });
+    expect(writes()).toEqual([]);
   });
 });

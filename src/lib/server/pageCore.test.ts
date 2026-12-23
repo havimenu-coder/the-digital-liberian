@@ -82,7 +82,7 @@ describe('resolvePage', () => {
 
   it('redirects an old WordPress article address to its new /blog address (301)', async () => {
     const r = await resolvePage('/the-future-of-libraries-depends-on/', deps(fakeRest({ blog_posts: [POST] })));
-    expect(r).toEqual({ kind: 'redirect', status: 301, location: '/blog/the-future-of-libraries-depends-on', cacheSeconds: 3600 });
+    expect(r).toEqual({ kind: 'redirect', status: 301, location: '/blog/the-future-of-libraries-depends-on', cacheSeconds: 300 });
   });
 
   it('does not redirect old addresses of unpublished articles', async () => {

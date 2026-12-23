@@ -76,7 +76,9 @@ async function findRedirect(deps: PageDeps, path: string): Promise<PageResult | 
 }
 
 const page = (meta: PageMeta, cacheSeconds = 300): PageResult => ({ kind: 'page', status: 200, meta, cacheSeconds });
-const notFound = (path: string): PageResult => ({ kind: 'page', status: 404, meta: notFoundMeta(path), cacheSeconds: 300 });
+// Short cache for "not found": a page or article that is published shortly afterwards
+// becomes reachable within a minute (CDN caches cannot be purged without a secret token).
+const notFound = (path: string): PageResult => ({ kind: 'page', status: 404, meta: notFoundMeta(path), cacheSeconds: 60 });
 
 function articleMeta(p: any): PageMeta {
   const url = canonicalUrl(`/blog/${p.slug}`);
@@ -143,7 +145,8 @@ export async function resolvePage(rawPath: string, deps: PageDeps): Promise<Page
       }
       // Old WordPress article address (/<slug>/) → the article's new address.
       const [post] = await rows(deps, 'blog_posts', `select=slug&published=eq.true&slug=${eq(slug)}&limit=1`);
-      if (post) return { kind: 'redirect', status: 301, location: `/blog/${post.slug}`, cacheSeconds: 3600 };
+      // 5 minutes, so unpublishing an article also stops its old-address redirect soon.
+      if (post) return { kind: 'redirect', status: 301, location: `/blog/${post.slug}`, cacheSeconds: 300 };
     }
     return notFound(path);
   } catch (e) {

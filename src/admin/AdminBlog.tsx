@@ -8,11 +8,14 @@ import { ImageUploadField } from './components/ImageUploadField';
 import { YouTubeInputField } from './components/YouTubeInputField';
 import { WordPressImportModal } from './components/WordPressImportModal';
 import { WordPressImportedItem } from '../utils/wordpressImporter';
+import { useBulkSelection, BulkPublishToolbar, SelectCell } from './components/BulkPublish';
+import { formatDisplayDate } from '../utils/formatDate';
 
 export const AdminBlog: React.FC = () => {
   const [posts, setPosts] = useState<BlogPost[]>([]);
   const [editingPost, setEditingPost] = useState<BlogPost | null>(null);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const bulk = useBulkSelection(posts);
 
   useEffect(() => {
     loadPosts();
@@ -289,9 +292,17 @@ export const AdminBlog: React.FC = () => {
 
       {/* Posts List */}
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+        <BulkPublishToolbar
+          noun={{ one: 'article', many: 'articles' }}
+          selection={bulk}
+          onApply={(ids, published) => dataStore.setBlogPostsPublished(ids, published)}
+          onDone={loadPosts}
+        />
+        <div className="overflow-x-auto">
         <table className="w-full text-left text-xs text-slate-700">
           <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase font-bold text-slate-500">
             <tr>
+              <th className="p-4 w-10"><span className="sr-only">Select</span></th>
               <th className="p-4">Title</th>
               <th className="p-4">Category</th>
               <th className="p-4">Author</th>
@@ -301,12 +312,13 @@ export const AdminBlog: React.FC = () => {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100">
-            {posts.map(post => (
-              <tr key={post.id} className="hover:bg-slate-50">
+            {bulk.visible.map(post => (
+              <tr key={post.id} className={bulk.isSelected(post.id) ? 'bg-blue-50/40' : 'hover:bg-slate-50'}>
+                <SelectCell checked={bulk.isSelected(post.id)} onChange={() => bulk.toggle(post.id)} label={post.title} />
                 <td className="p-4 font-bold text-brand-dark max-w-xs truncate">{post.title}</td>
                 <td className="p-4"><span className="px-2 py-0.5 rounded bg-slate-100">{post.category}</span></td>
                 <td className="p-4 text-slate-600">{post.author_name}</td>
-                <td className="p-4 text-slate-500">{post.published_at}</td>
+                <td className="p-4 text-slate-500 whitespace-nowrap">{formatDisplayDate(post.published_at)}</td>
                 <td className="p-4">
                   <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                     post.published ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-100 text-slate-600'
@@ -329,6 +341,7 @@ export const AdminBlog: React.FC = () => {
             ))}
           </tbody>
         </table>
+        </div>
       </div>
 
       {/* WordPress Import Modal */}
