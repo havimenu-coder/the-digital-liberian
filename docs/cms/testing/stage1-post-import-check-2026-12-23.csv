@@ -15,3 +15,5 @@ check_name,value,result
 14. redirects total / active (expected 29 / 23),29 / 23,ok
 15. security policies public / storage (expected 37 / 4),37 / 4,ok
 "16. Storage files in media bucket (all), MB","163, 47.0",info
+site_settings unchanged apart from the 3 new columns,"true (new columns: empty, empty, analytics false)",ok
+the original 35 public policies are unchanged,true (35 policies),ok
