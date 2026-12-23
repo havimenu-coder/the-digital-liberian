@@ -2,17 +2,18 @@ import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Calendar, Clock, Tag } from 'lucide-react';
 import { dataStore } from '../../lib/storage';
+import { formatDisplayDate } from '../../utils/formatDate';
 import { BlogPost } from '../../types';
 
 export const BlogTeaserSection: React.FC = () => {
   const [posts, setPosts] = useState<BlogPost[]>([]);
 
   useEffect(() => {
-    dataStore.getBlogPosts().then((res) => {
+    dataStore.getBlogPostSummaries().then((res) => {
       setPosts(res.filter(p => p.published).slice(0, 3));
     });
     const handleUpdate = () => {
-      dataStore.getBlogPosts().then((res) => {
+      dataStore.getBlogPostSummaries().then((res) => {
         setPosts(res.filter(p => p.published).slice(0, 3));
       });
     };
@@ -73,7 +74,7 @@ export const BlogTeaserSection: React.FC = () => {
                   <div className="flex items-center gap-4 text-xs text-slate-400 mb-3">
                     <span className="flex items-center gap-1">
                       <Calendar className="w-3.5 h-3.5 text-brand-blue" />
-                      {post.published_at || "Recent"}
+                      {formatDisplayDate(post.published_at) || "Recent"}
                     </span>
                     <span className="flex items-center gap-1">
                       <Clock className="w-3.5 h-3.5 text-brand-blue" />

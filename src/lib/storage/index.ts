@@ -1,5 +1,6 @@
 import { 
   SiteSettings, 
+  Redirect,
   HomepageData, 
   Service, 
   Resource, 
@@ -79,7 +80,8 @@ const STORAGE_KEYS = {
   PARTNERS: 'thedl_partners',
   PAGES: 'thedl_custom_pages',
   SUBMISSIONS: 'thedl_form_submissions',
-  MEDIA: 'thedl_media_items'
+  MEDIA: 'thedl_media_items',
+  REDIRECTS: 'thedl_redirects'
 };
 
 // Safe localStorage loader helper
@@ -113,7 +115,8 @@ const TABLE_LABELS: Record<string, string> = {
   blog_posts: 'article', pages: 'page', services: 'service', resources: 'resource', events: 'event',
   initiatives: 'initiative', navigation_items: 'menu item', ai_tools: 'AI tool', team_members: 'team member',
   testimonials: 'testimonial', partners: 'partner', honorees: 'honoree', media_items: 'media item',
-  form_submissions: 'submission', event_galleries: 'gallery', site_settings: 'site settings', homepage_data: 'homepage'
+  form_submissions: 'submission', event_galleries: 'gallery', site_settings: 'site settings', homepage_data: 'homepage',
+  redirects: 'redirect'
 };
 
 interface DbError { message: string; code?: string; details?: string | null }
@@ -127,11 +130,16 @@ export function describeDbError(table: string, error: DbError): string {
     const field = /\((\w+)\)=/.exec(error.details ?? '')?.[1]
       ?? (constraint.startsWith(`${table}_`) ? constraint.slice(table.length + 1).replace(/_(key|unique|idx)$/, '') : undefined);
     if (field === 'slug') return `another ${label} already uses this web address (slug). Choose a different slug.`;
+    if (field === 'source_path') return 'a redirect for this old address already exists. Edit that redirect instead.';
     if (field === 'wp_post_id' || field === 'wp_page_id') return `this WordPress item has already been imported.`;
     return `another ${label} already has the same ${field ? field.replace(/_/g, ' ') : 'value'}.`;
   }
   if (error.code === '42501' || /row-level security|permission denied/i.test(error.message)) {
     return `your account is not allowed to change ${label}s. Sign out and sign in again as an administrator.`;
+  }
+  if (error.code === '23514') {
+    if (table === 'redirects') return 'the old address must start with "/" and the new address must be a site path ("/...") or an https:// address.';
+    return `a value is not in the allowed format (${/constraint "([^"]+)"/.exec(error.message)?.[1] ?? 'check'}).`;
   }
   if (error.code === '23502') return `a required field is empty (${/column "(\w+)"/.exec(error.message)?.[1] ?? 'unknown'}).`;
   if (error.code === '22P02' || error.code === '22007' || error.code === '22008') return `a field has an invalid value (${error.message}).`;
@@ -343,6 +351,9 @@ export function mediaBucketPath(url: string | undefined | null): string | null {
   }
 }
 
+/** Columns needed by article lists (everything except the full text). */
+const BLOG_SUMMARY_COLUMNS = 'id,title,slug,excerpt,featured_image,video_url,category,tags,author_name,author_role,author_avatar,published,published_at,reading_time,seo_title,seo_description';
+
 export const dataStore = {
   // 1. Site Settings
   getSiteSettings: async (): Promise<SiteSettings> => {
@@ -530,6 +541,42 @@ export const dataStore = {
   // 7. Blog Posts
   getBlogPosts: async (): Promise<BlogPost[]> => {
     return getRows<BlogPost>('blog_posts', STORAGE_KEYS.BLOG, initialBlogPosts);
+  },
+
+  /**
+   * Published articles for lists (home teaser, blog list, related articles), newest first,
+   * WITHOUT the full article text: lists only need titles, excerpts and images, so this
+   * keeps every visit light however many articles exist.
+   */
+  getBlogPostSummaries: async (): Promise<BlogPost[]> => {
+    const byDate = (a: BlogPost, b: BlogPost) => String(b.published_at || '').localeCompare(String(a.published_at || ''));
+    const summarise = (list: BlogPost[]) => list.filter(p => p.published).map(p => ({ ...p, content: '' })).sort(byDate);
+    if (isSupabaseConfigured && supabase) {
+      const client = supabase;
+      const { data, error } = await runQuery(() => client.from('blog_posts')
+        .select(BLOG_SUMMARY_COLUMNS)
+        .eq('published', true)
+        .order('published_at', { ascending: false, nullsFirst: false }));
+      if (error) return summarise(builtInContentFallback('blog_posts', error.message, initialBlogPosts));
+      return ((data ?? []) as unknown as BlogPost[]).map(p => ({ ...p, content: '' }));
+    }
+    return summarise(loadLocal<BlogPost[]>(STORAGE_KEYS.BLOG, initialBlogPosts));
+  },
+
+  /** One published article with its full text (article page). Undefined if not found or not published. */
+  getPublishedBlogPostBySlug: async (slug: string): Promise<BlogPost | undefined> => {
+    const wanted = String(slug || '').toLowerCase();
+    if (isSupabaseConfigured && supabase) {
+      const client = supabase;
+      const { data, error } = await runQuery(() => client.from('blog_posts')
+        .select('*').eq('published', true).eq('slug', wanted).limit(1).maybeSingle());
+      if (error) {
+        return builtInContentFallback('blog_posts', error.message, initialBlogPosts)
+          .find(p => p.published && p.slug.toLowerCase() === wanted);
+      }
+      return (data as BlogPost | null) ?? undefined;
+    }
+    return loadLocal<BlogPost[]>(STORAGE_KEYS.BLOG, initialBlogPosts).find(p => p.published && p.slug.toLowerCase() === wanted);
   },
 
   /** STRICT (admin importer): duplicate checks must not run against built-in content after a failed read. */
@@ -841,5 +888,49 @@ export const dataStore = {
       }
     }
     await deleteRow('media_items', STORAGE_KEYS.MEDIA, initialMediaItems, id);
+  },
+
+  // Redirects (old address -> new address), used by the server page function
+  /** STRICT (admin only): a failed read shows an error rather than an empty list. */
+  getRedirects: async (): Promise<Redirect[]> => {
+    const list = await getRows<Redirect>('redirects', STORAGE_KEYS.REDIRECTS, [], STRICT);
+    return [...list].sort((a, b) => a.source_path.localeCompare(b.source_path));
+  },
+
+  saveRedirect: async (redirect: Redirect): Promise<void> => {
+    const source = normalizeRedirectSource(redirect.source_path);
+    if (!source) throw new Error('Failed to save redirects: enter the old address, starting with "/".');
+    const target = String(redirect.target || '').trim();
+    if (!/^(\/(?!\/)\S*|https:\/\/\S+)$/.test(target)) {
+      throw new Error('Failed to save redirects: the new address must be a site path ("/...") or an https:// address.');
+    }
+    if (normalizeRedirectSource(target) === source) {
+      throw new Error('Failed to save redirects: the old and new address are the same (this would loop).');
+    }
+    await saveRow('redirects', STORAGE_KEYS.REDIRECTS, [], {
+      ...redirect, source_path: source, target, status_code: redirect.status_code || 301, note: redirect.note || null,
+    });
+  },
+
+  deleteRedirect: async (id: string): Promise<void> => {
+    await deleteRow('redirects', STORAGE_KEYS.REDIRECTS, [], id);
   }
 };
+
+/**
+ * Normalises an old address for the redirects table: accepts a full URL on this site
+ * or a path; returns "/path" in lower case without trailing slash or query, or "" if invalid.
+ */
+export function normalizeRedirectSource(input: string): string {
+  let v = String(input || '').trim();
+  if (!v) return '';
+  const m = /^https?:\/\/(?:www\.)?thedigital-librarian\.com(\/.*)?$/i.exec(v);
+  if (m) v = m[1] || '/';
+  if (!v.startsWith('/') || v.startsWith('//')) return '';
+  v = v.split(/[?#]/)[0];
+  try { v = decodeURIComponent(v); } catch { /* keep */ }
+  v = v.replace(/\/{2,}/g, '/').toLowerCase();
+  if (v.length > 1) v = v.replace(/\/+$/, '');
+  if (/\s/.test(v) || /^\/(api|admin)(\/|$)/.test(v)) return '';
+  return v;
+}

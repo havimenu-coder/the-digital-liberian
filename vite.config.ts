@@ -1,5 +1,7 @@
 import { defineConfig, loadEnv, type Plugin } from 'vite';
 import react from '@vitejs/plugin-react';
+import fs from 'node:fs';
+import path from 'node:path';
 import { handleImportMedia } from './src/lib/server/importMediaCore';
 
 /** Serves POST /api/import-media during `vite dev` / `vite preview`, like the Vercel function. */
@@ -38,11 +40,32 @@ function importMediaDevApi(env: Record<string, string>): Plugin {
   };
 }
 
+/**
+ * On Vercel, store the built app page as dist/_app.html instead of dist/index.html.
+ * Vercel serves files before rewrites, so an index.html would bypass api/page.ts for the
+ * home page; without it, every page (home included) gets its own head tags from the
+ * function. Local builds keep index.html, so `vite preview` works as before.
+ */
+function vercelAppTemplate(): Plugin {
+  let outDir = 'dist';
+  return {
+    name: 'vercel-app-template',
+    apply: 'build',
+    configResolved(config) {
+      outDir = path.resolve(config.root, config.build.outDir);
+    },
+    closeBundle() {
+      if (!process.env.VERCEL) return;
+      fs.renameSync(path.join(outDir, 'index.html'), path.join(outDir, '_app.html'));
+    },
+  };
+}
+
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   return {
-    plugins: [react(), importMediaDevApi(env)],
+    plugins: [react(), importMediaDevApi(env), vercelAppTemplate()],
     server: {
       host: '0.0.0.0',
       port: 3000,

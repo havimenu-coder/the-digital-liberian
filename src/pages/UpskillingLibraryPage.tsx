@@ -19,7 +19,8 @@ export const UpskillingLibraryPage: React.FC = () => {
       dataStore.getAITools()
     ]).then(([res, tools]) => {
       setResources(res.filter(r => r.published));
-      setAiTools(tools);
+      // Tools tagged "Discontinued" in Admin → Resources & AI Tools are kept on record but not listed.
+      setAiTools(tools.filter(t => !(t.tags || []).some(tag => tag.trim().toLowerCase() === 'discontinued')));
     });
   }, []);
 

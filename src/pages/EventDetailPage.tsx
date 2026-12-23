@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { Calendar, Clock, MapPin, CheckCircle2, ShieldCheck, ArrowRight, CreditCard, ArrowLeft } from 'lucide-react';
 import { dataStore } from '../lib/storage';
+import { useDocumentMeta } from '../lib/seo/documentMeta';
+import { fullTitle } from '../lib/seo/routes';
 import { safeUrl } from '../lib/safeUrl';
 import { FormSubmitError, FORM_SUBMIT_ERROR_MESSAGE } from '../components/common/FormSubmitError';
 import { Event } from '../types';
@@ -85,6 +87,10 @@ export const EventDetailPage: React.FC = () => {
       setIsSubmitting(false);
     }
   };
+
+  useDocumentMeta(event
+    ? { title: fullTitle(event.title), description: event.tagline || event.description, canonicalPath: `/events/${event.slug}` }
+    : loading ? null : { title: fullTitle('Event not found'), index: false });
 
   if (loading) {
     return (

@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { dataStore } from '../lib/storage';
+import { useDocumentMeta } from '../lib/seo/documentMeta';
+import { fullTitle } from '../lib/seo/routes';
 import { Page, PageSection } from '../types';
 import { WhatWeDo } from '../components/public/WhatWeDo';
 import { StatsSection } from '../components/public/StatsSection';
@@ -30,6 +32,10 @@ export const DynamicCustomPage: React.FC = () => {
       })
       .finally(() => setLoading(false));
   }, [slug]);
+
+  useDocumentMeta(page
+    ? { title: fullTitle(page.seo_title || page.title), description: page.seo_description, canonicalPath: `/${page.slug}` }
+    : loading ? null : { title: fullTitle('Page Not Found'), index: false });
 
   if (loading) {
     return (

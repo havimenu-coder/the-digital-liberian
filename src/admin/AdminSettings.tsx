@@ -290,6 +290,54 @@ export const AdminSettings: React.FC = () => {
         </div>
       </div>
 
+      {/* Search engines & analytics */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+        <div>
+          <h2 className="font-serif text-lg font-bold text-brand-dark">Search Engines &amp; Analytics</h2>
+          <p className="text-xs text-slate-500 mt-1">
+            Page titles, descriptions, the sitemap (<code>/sitemap.xml</code>) and <code>robots.txt</code> are generated automatically.
+          </p>
+        </div>
+
+        <div>
+          <label htmlFor="google-site-verification" className="block text-xs font-semibold text-slate-700 mb-1">
+            Google Search Console verification code
+          </label>
+          <input
+            id="google-site-verification"
+            type="text"
+            value={settings.google_site_verification ?? ''}
+            onChange={e => setSettings({ ...settings, google_site_verification: e.target.value.trim() })}
+            placeholder="e.g. AbCdEf1234567890 (only the content value of the meta tag)"
+            pattern="[A-Za-z0-9_\-]{10,100}"
+            className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded"
+          />
+          <p className="text-[11px] text-slate-500 mt-1">
+            In Search Console choose <em>URL prefix</em> → <em>HTML tag</em>, copy only the <code>content="…"</code> value,
+            save here, then click Verify in Search Console. Leave empty if the domain is verified by DNS.
+          </p>
+        </div>
+
+        <div>
+          <label htmlFor="ga-measurement-id" className="block text-xs font-semibold text-slate-700 mb-1">
+            Google Analytics 4 measurement ID
+          </label>
+          <input
+            id="ga-measurement-id"
+            type="text"
+            value={settings.ga_measurement_id ?? ''}
+            onChange={e => setSettings({ ...settings, ga_measurement_id: e.target.value.trim().toUpperCase() })}
+            placeholder="G-XXXXXXXXXX"
+            pattern="G-[A-Z0-9]{4,20}"
+            className="w-full px-3 py-2 text-xs font-mono border border-slate-300 rounded"
+          />
+          <p className="text-[11px] text-amber-700 mt-1">
+            Stored only. Analytics tracking is <strong>not active</strong>: switching it on needs the site owner&apos;s approval
+            and a visitor cookie/consent notice.
+          </p>
+        </div>
+      </div>
+
       <div className="text-right">
         <button
           type="submit"

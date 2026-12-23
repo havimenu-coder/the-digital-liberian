@@ -1,0 +1,7 @@
+# The Digital Librarian
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+
+Sitemap: https://www.thedigital-librarian.com/sitemap.xml

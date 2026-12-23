@@ -38,13 +38,14 @@ function compileTree(sourceFile: string, seen = new Set<string>()) {
 }
 
 /** Loads a compiled function with plain Node (no Vite/Vitest resolver) and calls it. */
-function runInNode(file: string, script: string, env: Record<string, string> = {}) {
+function runInNode(file: string, script: string, env: Record<string, string> = {}, cwd?: string) {
   const url = 'file:///' + path.join(outDir, file).replace(/\\/g, '/').replace(/^\/+/, '');
   const program = `const m = await import(${JSON.stringify(url)});\n${script}`;
   const res = spawnSync(process.execPath, ['--input-type=module', '-e', program], {
     encoding: 'utf8',
     env: { PATH: process.env.PATH ?? '', SYSTEMROOT: process.env.SYSTEMROOT ?? '', ...env },
     timeout: 20000,
+    cwd,
   });
   return { ok: res.status === 0, out: res.stdout.trim(), err: res.stderr.trim() };
 }
@@ -77,7 +78,7 @@ describe('Vercel functions load under Node ESM (as deployed)', () => {
       const r = runInNode(`api/${f.replace(/\.ts$/, '.js')}`, `console.log(Object.keys(m).sort().join(','));`);
       expect(r.err).toBe('');
       expect(r.ok).toBe(true);
-      expect(r.out).toMatch(/POST/);
+      expect(r.out).toMatch(/\b(GET|POST)\b/);
     });
   }
 
@@ -110,5 +111,44 @@ describe('Vercel functions load under Node ESM (as deployed)', () => {
     const r = runInNode('api/import-media.js', `
       const res = m.GET(); console.log(await res.text());`);
     expect(r.out).toContain('"configured":false');
+  });
+
+  it('page: serves pages with their own head, real 404s and redirects (fake database)', () => {
+    fs.mkdirSync(path.join(outDir, 'dist'), { recursive: true });
+    fs.writeFileSync(path.join(outDir, 'dist', '_app.html'),
+      '<!doctype html><html><head><title>App</title><meta name="description" content="d" /></head><body><div id="root"></div></body></html>');
+    const r = runInNode('api/page.js', `
+      globalThis.fetch = async (url) => {
+        const u = new URL(url);
+        const table = u.pathname.split('/').pop();
+        const slug = u.searchParams.get('slug');
+        const rows = table === 'blog_posts' && slug === 'eq.my-post'
+          ? [{ title: 'My Post', slug: 'my-post', excerpt: 'About my post', published_at: '2024-05-13' }] : [];
+        return new Response(JSON.stringify(rows), { status: 200 });
+      };
+      const call = async (p, method = 'GET') => {
+        const res = await m[method](new Request('https://x/api/page?path=' + encodeURIComponent(p), { method }));
+        const body = method === 'GET' ? await res.text() : '';
+        return [res.status, res.headers.get('location') || '', (body.match(/<title>[^<]*/) || [''])[0], res.headers.get('x-robots-tag') || ''].join(' | ');
+      };
+      console.log(await call('/contact'));
+      console.log(await call('/blog/my-post'));
+      console.log(await call('/my-post/'));
+      console.log(await call('/no-such-page/'));
+      console.log(await call('/contact', 'HEAD'));
+      const h = await m.GET(new Request('https://x/api/page?__health=1'));
+      console.log(await h.text());`, {
+      VITE_SUPABASE_URL: 'https://nhoxhwmvetrtulcambbe.supabase.co',
+      VITE_SUPABASE_ANON_KEY: 'sb_publishable_test_only',
+    }, outDir);
+    expect(r.err).toBe('');
+    expect(r.out.split('\n')).toEqual([
+      '200 |  | <title>Contact | The Digital Librarian | ',
+      '200 |  | <title>My Post | The Digital Librarian | ',
+      '301 | /blog/my-post |  | ',
+      '404 |  | <title>Page Not Found | The Digital Librarian | noindex',
+      '200 |  |  | ',
+      '{"ok":true,"template":true,"configured":true}',
+    ]);
   });
 });

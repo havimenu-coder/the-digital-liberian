@@ -44,6 +44,8 @@ import { AdminPartners } from './admin/AdminPartners';
 import { AdminMediaLibrary } from './admin/AdminMediaLibrary';
 import { AdminSubmissions } from './admin/AdminSubmissions';
 import { AdminSettings } from './admin/AdminSettings';
+import { AdminRedirects } from './admin/AdminRedirects';
+import { RouteMeta } from './lib/seo/documentMeta';
 
 // Public Layout Wrapper with Header and Footer
 const PublicLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => (
@@ -89,6 +91,7 @@ export const App: React.FC = () => {
   return (
     <>
     <ScrollManager />
+    <RouteMeta />
     <Routes>
       {/* Admin CMS Authentication */}
       <Route path="/admin/login" element={<AdminLoginPage />} />
@@ -112,6 +115,7 @@ export const App: React.FC = () => {
         <Route path="partners" element={<AdminPartners />} />
         <Route path="media" element={<AdminMediaLibrary />} />
         <Route path="submissions" element={<AdminSubmissions />} />
+        <Route path="redirects" element={<AdminRedirects />} />
         <Route path="settings" element={<AdminSettings />} />
       </Route>
 

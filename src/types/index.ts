@@ -28,6 +28,22 @@ export interface SiteSettings {
   default_seo_title: string;
   default_seo_description: string;
   default_og_image: string;
+  /** Search Console HTML-tag verification code (content of the meta tag only). */
+  google_site_verification?: string | null;
+  /** Google Analytics 4 measurement ID (G-XXXX). Stored only; tracking is not active. */
+  ga_measurement_id?: string | null;
+  analytics_enabled?: boolean;
+}
+
+export interface Redirect {
+  id: string;
+  source_path: string;
+  target: string;
+  status_code: 301 | 302 | 307 | 308;
+  is_active: boolean;
+  note?: string | null;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface NavigationItem {
