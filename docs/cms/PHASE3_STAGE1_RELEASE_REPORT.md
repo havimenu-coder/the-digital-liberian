@@ -4,7 +4,7 @@
 **Branch:** `cms/phase-3-content` (pushed; not merged)
 **Production:** unchanged at `7ebafba`
 **Database:** Supabase `nhoxhwmvetrtulcambbe`; Stage 1 changes applied by the owner in the SQL Editor
-**Status:** database work complete and verified. **Code release (merge to `main`) waits for owner approval and the hosted Vercel check.**
+**Status:** all Stage 1 work complete and verified, including the hosted Vercel check. **Code release (merge to `main`) waits for owner approval.**
 
 ## 1. Completed
 
@@ -55,6 +55,16 @@
 | LAM | 10/10 PDFs byte-identical, 10/10 view, 10/10 download, 3 widths; `/lam` and `/lame` redirect |
 | Production (still old code) | unaffected: same 2 articles, 10/10 LAM PDFs identical |
 
+### Hosted verification on Vercel (preview `cms/phase-3-content`, via share link)
+
+| Check | Result |
+|---|---|
+| Page function on Vercel's servers (health: template loaded, Supabase configured) | ok |
+| URL and SEO checker (`--stage after-migration --check-drafts`) | **206/206**: identical to the local run. Fixed pages, all 131 old addresses, 23 redirects (301), real 404s, draft privacy 49/49, admin `noindex`, robots.txt, sitemap. |
+| LAM | 10/10 PDFs byte-identical; 10/10 view and 10/10 download at 3 widths; `/lam` and `/lame` → `/lam-resources/` (307) |
+| Layouts | **42/42**: 14 pages × 390, 820 and 1440 px; no overflow, no page errors |
+| CDN caching | Repeat requests served from Vercel's cache (`X-Vercel-Cache: HIT`), so the function does not run |
+
 ## 3. Hosting and cost
 
 | Resource | Expected effect |
@@ -70,8 +80,8 @@
 
 ## 4. Outstanding before release
 
-1. **Hosted Vercel verification:** needs the preview share link, which has not been received yet. Run the same checker (`scripts/seo/check-urls.mjs <preview> --share <link> --stage after-migration --check-drafts`) and the layout and LAM checks against Vercel itself.
-2. **Owner approval** of this report, then merge `cms/phase-3-content` into `main`.
+1. **Owner approval** of this report, then merge `cms/phase-3-content` into `main` (Vercel deploys production automatically).
+2. **After deployment:** re-run `scripts/seo/check-urls.mjs https://www.thedigital-librarian.com --stage after-migration --check-drafts` and the LAM and layout checks on production.
 
 ## 5. After release (owner, at your own pace; nothing is automatic)
 
