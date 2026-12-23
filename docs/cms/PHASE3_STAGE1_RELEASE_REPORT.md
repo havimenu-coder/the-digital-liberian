@@ -103,3 +103,28 @@
 | **Imported drafts** | Can be deleted in the admin. They are invisible to visitors either way. |
 
 All rollbacks were tested on a local database copy.
+
+## 7. Production release (23 December 2026)
+
+| Item | Value |
+|---|---|
+| Live URL | https://www.thedigital-librarian.com |
+| Pull request | #4 "Phase 3 Stages 0–1: URL recovery, SEO foundations and importer fixes" (merged) |
+| Production commit | `e604579` (Vercel deployment `8792563120`) |
+| Previous production (rollback) | `7ebafba`, deployment `8762360785` (Vercel Instant Rollback) |
+| Pre-release | 280 tests passed; build OK |
+
+| Production check | Result |
+|---|---|
+| Page function health (template, Supabase) | ok |
+| URL and SEO checker (`--stage after-migration --check-drafts`) | **206/206**; 0 server errors |
+| LAM | 10/10 PDFs byte-identical; 10/10 view, 10/10 download at 3 widths; `/lam` and `/lame` → `/lam-resources/` (307); menu link works |
+| Layouts | **42/42** (14 pages × 3 widths) |
+| Drafts | visitors see only the 2 original articles; 0 imported articles and 0 pages visible |
+| Redirects | 23 active; the 6 switched-off redirects are not visible |
+| CDN caching | repeat page requests `X-Vercel-Cache: HIT` (no function run) |
+| Public signup | still disabled |
+| Paid services and background jobs | none added |
+
+Vercel usage figures (CPU, memory, invocations) are not readable from this computer (no Vercel API access). The owner can compare them in Vercel → Usage over the coming days.
+
