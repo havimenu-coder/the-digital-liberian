@@ -19,6 +19,7 @@ import {
   FileUp
 } from 'lucide-react';
 import { dataStore } from '../lib/storage';
+import { useBulkSelection, BulkPublishToolbar, SelectCell } from './components/BulkPublish';
 import { adminSave, notify } from './components/adminNotify';
 import { Page, PageSection, SectionType } from '../types';
 import { ImageUploadField } from './components/ImageUploadField';
@@ -28,6 +29,7 @@ import { WordPressImportedItem } from '../utils/wordpressImporter';
 
 export const AdminPages: React.FC = () => {
   const [pages, setPages] = useState<Page[]>([]);
+  const bulk = useBulkSelection(pages);
   const [editingPage, setEditingPage] = useState<Page | null>(null);
   const [previewMode, setPreviewMode] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
@@ -768,11 +770,20 @@ export const AdminPages: React.FC = () => {
 
       {/* Pages Table */}
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-sm">
+        {pages.length > 0 && (
+          <BulkPublishToolbar
+            noun={{ one: 'page', many: 'pages' }}
+            selection={bulk}
+            onApply={(ids, published) => dataStore.setPagesPublished(ids, published)}
+            onDone={loadPages}
+          />
+        )}
         {pages.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs text-slate-700">
               <thead className="bg-slate-50 border-b border-slate-200 text-[11px] uppercase font-bold text-slate-500 tracking-wider">
                 <tr>
+                  <th className="p-4 w-10"><span className="sr-only">Select</span></th>
                   <th className="p-4">Page Title</th>
                   <th className="p-4">URL Slug</th>
                   <th className="p-4">Sections</th>
@@ -782,8 +793,9 @@ export const AdminPages: React.FC = () => {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200">
-                {pages.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-50 transition-colors">
+                {bulk.visible.map((p) => (
+                  <tr key={p.id} className={bulk.isSelected(p.id) ? 'bg-blue-50/40' : 'hover:bg-slate-50 transition-colors'}>
+                    <SelectCell checked={bulk.isSelected(p.id)} onChange={() => bulk.toggle(p.id)} label={p.title} />
                     <td className="p-4 font-bold text-brand-dark">
                       {p.title}
                     </td>

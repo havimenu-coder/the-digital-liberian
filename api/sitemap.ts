@@ -13,7 +13,7 @@ export async function GET(): Promise<Response> {
     status: 200,
     headers: {
       'Content-Type': 'application/xml; charset=utf-8',
-      'Cache-Control': 'public, max-age=0, s-maxage=3600, stale-while-revalidate=86400, stale-if-error=604800',
+      'Cache-Control': 'public, max-age=0, s-maxage=600, stale-while-revalidate=86400, stale-if-error=604800',
     },
   });
 }

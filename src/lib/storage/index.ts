@@ -351,6 +351,44 @@ export function mediaBucketPath(url: string | undefined | null): string | null {
   }
 }
 
+export interface BulkPublishResult { requested: number; updated: number }
+
+/**
+ * Sets `published` on many rows with one update per batch of ids. Fails with a clear
+ * message when nothing (or not everything) was changed, e.g. for a non-admin session,
+ * where the database's row-level security silently filters the update to zero rows.
+ */
+async function setPublishedFlag<T extends { id: string; published?: boolean }>(
+  table: 'blog_posts' | 'pages', key: string, fallback: T[], ids: string[], published: boolean
+): Promise<BulkPublishResult> {
+  const unique = [...new Set(ids)].filter(Boolean);
+  if (unique.length === 0) return { requested: 0, updated: 0 };
+  const label = TABLE_LABELS[table] ?? table;
+  if (isSupabaseConfigured && supabase) {
+    if (unique.some(id => !isUuid(id))) throw new Error(`Failed to update ${table}: some selected ${label}s have no database id.`);
+    let updated = 0;
+    for (let i = 0; i < unique.length; i += 100) {
+      const chunk = unique.slice(i, i + 100);
+      const { data, error } = await supabase.from(table).update({ published }).in('id', chunk).select('id');
+      if (error) throw dbFailure(published ? 'publish' : 'unpublish', table, error);
+      updated += (data ?? []).length;
+    }
+    if (updated === 0) {
+      throw new Error(`Failed to ${published ? 'publish' : 'unpublish'} ${table}: nothing was changed. Your account may not be allowed to do this; sign out and sign in again as an administrator.`);
+    }
+    window.dispatchEvent(new CustomEvent('thedl_storage_update', { detail: { key } }));
+    if (updated < unique.length) {
+      throw new Error(`Only ${updated} of ${unique.length} ${label}s were ${published ? 'published' : 'unpublished'}; the others were not found. Reload the list and try again.`);
+    }
+    return { requested: unique.length, updated };
+  }
+  const list = [...loadLocal<T[]>(key, fallback)];
+  let updated = 0;
+  const next = list.map(row => (unique.includes(row.id) ? (updated++, { ...row, published }) : row));
+  saveLocal(key, next);
+  return { requested: unique.length, updated };
+}
+
 /** Columns needed by article lists (everything except the full text). */
 const BLOG_SUMMARY_COLUMNS = 'id,title,slug,excerpt,featured_image,video_url,category,tags,author_name,author_role,author_avatar,published,published_at,reading_time,seo_title,seo_description';
 
@@ -889,6 +927,14 @@ export const dataStore = {
     }
     await deleteRow('media_items', STORAGE_KEYS.MEDIA, initialMediaItems, id);
   },
+
+  // Bulk publishing (admin). Only the `published` flag changes: dates, authors, content,
+  // slugs and SEO fields are untouched. Database rules allow this for administrators only.
+  setBlogPostsPublished: async (ids: string[], published: boolean): Promise<BulkPublishResult> =>
+    setPublishedFlag('blog_posts', STORAGE_KEYS.BLOG, initialBlogPosts, ids, published),
+
+  setPagesPublished: async (ids: string[], published: boolean): Promise<BulkPublishResult> =>
+    setPublishedFlag('pages', STORAGE_KEYS.PAGES, [], ids, published),
 
   // Redirects (old address -> new address), used by the server page function
   /** STRICT (admin only): a failed read shows an error rather than an empty list. */
