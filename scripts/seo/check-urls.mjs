@@ -108,6 +108,13 @@ for (const p of ['/definitely-not-a-page-zz', '/blog/no-such-article-zz', '/even
   record('sitemap', '/sitemap.xml', s.status === 200 && /xml/.test(s.headers.get('content-type') || '') && locs >= 13 && !/zz-test|\/admin/.test(x), `${s.status} ${locs} URLs`);
 }
 
+// Google Search Console ownership file (client's account): served directly, no redirect
+{
+  const name = 'googled28250957bd2deae.html';
+  const r = await get('/' + name); const t = await r.text();
+  record('verification', '/' + name, r.status === 200 && t === `google-site-verification: ${name}`, `${r.status}`);
+}
+
 // 5. LAM
 const lam = ['1a.-Mastering-Proprietary-LMS-Case-Study-ActiveShelf-Libtech.pdf', '6.-LIBRARY-AUTOMATION-MASTERCLASS-ASSIGNMENTS-1-to-3.pdf', 'LAM-Brochure-Programme_compressed.pdf'];
 for (const f of lam) {
