@@ -108,6 +108,62 @@ export const CONTENT_SECTIONS: SectionDef[] = [
   },
 ];
 
+/** Footer. Contact details, social links, tagline and copyright stay in Admin -> Settings. */
+const FOOTER_SECTIONS: SectionDef[] = [
+  {
+    key: 'footer.brand',
+    page: 'Footer',
+    path: '/',
+    label: 'Logo and follow heading',
+    fields: [
+      { name: 'logo', label: 'Footer logo (for the dark background)', type: 'image' },
+      { name: 'followHeading', label: 'Heading above the social links', type: 'text' },
+    ],
+    defaults: {
+      logo: '/images/brand/the-digital-librarian-logo-dark.png',
+      followHeading: "Follow Me and I'll Follow Back Immediately 👍🏽",
+    },
+  },
+  {
+    key: 'footer.links',
+    page: 'Footer',
+    path: '/',
+    label: 'Link columns',
+    fields: (['about', 'explore', 'connect'] as const).flatMap((c, i): FieldDef[] => [
+      { name: `${c}Heading`, label: `Column ${i + 1}: heading`, type: 'text' },
+      { name: `${c}Links`, label: `Column ${i + 1}: links`, type: 'list', itemLabel: 'Link',
+        help: 'Write each link as "Label | address", for example "Blog | /blog". Use the address "whatsapp-community" for the community link in Settings.' },
+    ]),
+    defaults: {
+      aboutHeading: 'About',
+      aboutLinks: [
+        'The Digital Librarian | /about',
+        'Sylvester Ebhonu | /about/sylvester-ebhonu',
+        'Our Team | /about/team',
+        'What We Believe / Approach | /about#values',
+      ],
+      exploreHeading: 'Explore',
+      exploreLinks: [
+        'Solutions & Services | /solutions',
+        'Upskilling Library | /upskilling-library',
+        'TheDL Blog & Articles | /blog',
+        'Our Initiatives | /initiatives',
+        'Librarian Spotlight Africa | /initiatives/librarian-spotlight-africa',
+        'Events & Masterclasses | /events',
+      ],
+      connectHeading: 'Connect',
+      connectLinks: [
+        'Work With TheDL | /contact',
+        'Partnerships | /contact?subject=partnership',
+        'Join the Community | /initiatives/upskill-connect-village',
+        'WhatsApp Community | whatsapp-community',
+        'Contact Form | /contact',
+      ],
+    },
+  },
+];
+CONTENT_SECTIONS.push(...FOOTER_SECTIONS);
+
 export const sectionByKey = (key: string) => CONTENT_SECTIONS.find(s => s.key === key);
 
 export type SectionValues = Record<string, string | string[]>;

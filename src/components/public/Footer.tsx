@@ -4,9 +4,42 @@ import { Youtube, Facebook, Linkedin, Instagram, Twitter, Mail, Phone, ArrowUpRi
 import { dataStore } from '../../lib/storage';
 import { safeUrl } from '../../lib/safeUrl';
 import { SiteSettings } from '../../types';
+import { useContent } from '../../lib/siteContent';
+
+const SPOTLIGHT = '/initiatives/librarian-spotlight-africa';
+
+/** One "Label | address" line. Addresses starting with "/" stay inside the site. */
+const FooterLink: React.FC<{ line: string; communityUrl?: string }> = ({ line, communityUrl }) => {
+  const at = line.lastIndexOf('|');
+  if (at < 0) return null;
+  const label = line.slice(0, at).trim();
+  const address = line.slice(at + 1).trim();
+  if (/^\/(?!\/)/.test(address)) {
+    const marked = address === SPOTLIGHT;
+    return (
+      <Link to={address} className={`hover:text-brand-blue transition-colors${marked ? ' flex items-center gap-1' : ''}`}>
+        {label}
+        {marked && <ArrowUpRight className="w-3 h-3 text-brand-blue" />}
+      </Link>
+    );
+  }
+  return (
+    <a
+      href={safeUrl(address === 'whatsapp-community' ? communityUrl : address)}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="hover:text-brand-blue transition-colors flex items-center gap-1"
+    >
+      {label}
+      <ArrowUpRight className="w-3 h-3 text-emerald-400" />
+    </a>
+  );
+};
 
 export const Footer: React.FC = () => {
   const [settings, setSettings] = useState<SiteSettings | null>(null);
+  const brand = useContent('footer.brand');
+  const links = useContent('footer.links');
 
   useEffect(() => {
     dataStore.getSiteSettings().then(setSettings);
@@ -27,7 +60,7 @@ export const Footer: React.FC = () => {
             <Link to="/" className="inline-flex items-center group">
               <div className="h-12 sm:h-16 flex items-center justify-center flex-shrink-0 transition-transform group-hover:scale-105">
                 <img
-                  src="/images/brand/the-digital-librarian-logo-dark.png"
+                  src={safeUrl(brand.logo as string, '/images/brand/the-digital-librarian-logo-dark.png')}
                   alt="The Digital Librarian Logo"
                   width={666}
                   height={240}
@@ -59,7 +92,7 @@ export const Footer: React.FC = () => {
             {/* Social Icons */}
             <div className="pt-3">
               <h2 className="text-sm font-bold text-white mb-3">
-                Follow Me and I&apos;ll Follow Back Immediately 👍🏽
+                {brand.followHeading}
               </h2>
               <a
                 href={safeUrl(settings?.social_links.youtube, 'https://youtube.com/@thedigitallibr')}
@@ -93,114 +126,21 @@ export const Footer: React.FC = () => {
             </div>
           </div>
 
-          {/* Column: About */}
-          <div>
-            <h4 className="text-sm font-semibold tracking-wider uppercase text-white mb-4">
-              About
-            </h4>
-            <ul className="space-y-2.5 text-sm text-slate-300">
-              <li>
-                <Link to="/about" className="hover:text-brand-blue transition-colors">
-                  The Digital Librarian
-                </Link>
-              </li>
-              <li>
-                <Link to="/about/sylvester-ebhonu" className="hover:text-brand-blue transition-colors">
-                  Sylvester Ebhonu
-                </Link>
-              </li>
-              <li>
-                <Link to="/about/team" className="hover:text-brand-blue transition-colors">
-                  Our Team
-                </Link>
-              </li>
-              <li>
-                <Link to="/about#values" className="hover:text-brand-blue transition-colors">
-                  What We Believe / Approach
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Column: Explore */}
-          <div>
-            <h4 className="text-sm font-semibold tracking-wider uppercase text-white mb-4">
-              Explore
-            </h4>
-            <ul className="space-y-2.5 text-sm text-slate-300">
-              <li>
-                <Link to="/solutions" className="hover:text-brand-blue transition-colors">
-                  Solutions & Services
-                </Link>
-              </li>
-              <li>
-                <Link to="/upskilling-library" className="hover:text-brand-blue transition-colors">
-                  Upskilling Library
-                </Link>
-              </li>
-              <li>
-                <Link to="/blog" className="hover:text-brand-blue transition-colors">
-                  TheDL Blog & Articles
-                </Link>
-              </li>
-              <li>
-                <Link to="/initiatives" className="hover:text-brand-blue transition-colors">
-                  Our Initiatives
-                </Link>
-              </li>
-              <li>
-                <Link to="/initiatives/librarian-spotlight-africa" className="hover:text-brand-blue transition-colors flex items-center gap-1">
-                  Librarian Spotlight Africa
-                  <ArrowUpRight className="w-3 h-3 text-brand-blue" />
-                </Link>
-              </li>
-              <li>
-                <Link to="/events" className="hover:text-brand-blue transition-colors">
-                  Events & Masterclasses
-                </Link>
-              </li>
-            </ul>
-          </div>
-
-          {/* Column: Connect */}
-          <div>
-            <h4 className="text-sm font-semibold tracking-wider uppercase text-white mb-4">
-              Connect
-            </h4>
-            <ul className="space-y-2.5 text-sm text-slate-300">
-              <li>
-                <Link to="/contact" className="hover:text-brand-blue transition-colors">
-                  Work With TheDL
-                </Link>
-              </li>
-              <li>
-                <Link to="/contact?subject=partnership" className="hover:text-brand-blue transition-colors">
-                  Partnerships
-                </Link>
-              </li>
-              <li>
-                <Link to="/initiatives/upskill-connect-village" className="hover:text-brand-blue transition-colors">
-                  Join the Community
-                </Link>
-              </li>
-              <li>
-                <a 
-                  href={safeUrl(settings?.whatsapp_community_link)} 
-                  target="_blank" 
-                  rel="noopener noreferrer"
-                  className="hover:text-brand-blue transition-colors flex items-center gap-1"
-                >
-                  WhatsApp Community
-                  <ArrowUpRight className="w-3 h-3 text-emerald-400" />
-                </a>
-              </li>
-              <li>
-                <Link to="/contact" className="hover:text-brand-blue transition-colors">
-                  Contact Form
-                </Link>
-              </li>
-            </ul>
-          </div>
+          {/* Link columns (Admin -> Website Content -> Footer) */}
+          {(['about', 'explore', 'connect'] as const).map(column => (
+            <div key={column}>
+              <h4 className="text-sm font-semibold tracking-wider uppercase text-white mb-4">
+                {links[`${column}Heading`]}
+              </h4>
+              <ul className="space-y-2.5 text-sm text-slate-300">
+                {(links[`${column}Links`] as string[]).map(line => (
+                  <li key={line}>
+                    <FooterLink line={line} communityUrl={settings?.whatsapp_community_link} />
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
 
         </div>
 
